@@ -1,0 +1,1109 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>testplan v9</title>
+<style>
+:root{--bg:#f5f7fa;--card:#fff;--ink:#172033;--muted:#6b7385;--line:#e1e6ee;--brand:#2457d6;--grid:#d5dbe5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+.mono,code,pre,table.xl td{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+.b{font-weight:700}
+nav{position:sticky;top:0;z-index:9;background:rgba(255,255,255,.95);border-bottom:1px solid var(--line)}
+nav .in{max-width:1500px;margin:0 auto;padding:8px 16px;display:flex;gap:6px;align-items:center}
+nav b{margin-right:10px}
+nav a{padding:3px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted);text-decoration:none;font-size:13px}
+nav a:hover{background:var(--brand);color:#fff;border-color:var(--brand)}
+main{max-width:1500px;margin:0 auto;padding:14px 16px 30px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:14px 0;box-shadow:0 1px 3px rgba(16,24,40,.05)}
+h2{font-size:18px;margin:0 0 12px;display:flex;gap:8px;align-items:center}
+h2 .n{display:inline-flex;width:26px;height:26px;border-radius:8px;background:var(--brand);color:#fff;align-items:center;justify-content:center;font-size:14px}
+h3{font-size:14px;margin:14px 0 6px;display:flex;gap:8px;align-items:center}
+h3 .f{font-family:ui-monospace,Menlo,Consolas,monospace;background:#eef2f8;border:1px solid var(--line);border-radius:6px;padding:1px 7px}
+h3 .c{color:var(--muted);font-weight:400;font-size:12.5px}
+.scroll{overflow:auto;border:1px solid var(--grid);border-radius:8px;max-width:100%}
+table.xl{border-collapse:separate;border-spacing:0;font-size:12.5px;min-width:100%;background:#fff}
+table.xl th,table.xl td{border-right:1px solid var(--grid);border-bottom:1px solid var(--grid);padding:4px 7px;vertical-align:top;white-space:nowrap}
+table.xl td.wrap{white-space:pre-wrap;min-width:240px;max-width:560px;word-break:break-word}
+table.xl th.xl-col{background:#e7ebf1;color:#4a5568;text-align:center;font-weight:600;font-size:11.5px}
+table.xl th.xl-name{background:#f3f6fa;text-align:left;font-weight:700}
+table.xl td.rn,table.xl th.rn{background:#e7ebf1;color:#4a5568;text-align:center;font-size:11.5px;min-width:32px}
+table.xl tbody tr:hover td{background:#f7f9ff}
+table.xl tr.hl td{background:#fff8dc}
+.nil{color:#b3bac6}
+.g{display:inline-block;padding:0 6px;border-radius:5px;background:#eef0f4;font-size:12px}
+.g.dflt{color:#8a93a3;font-style:italic}
+.g.cust{background:#fff1dc;color:#9a4a06;font-weight:700}
+.pill{display:inline-block;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;padding:0 6px;border-radius:5px;margin:1px 2px 1px 0;border:1px solid #bfe8d6;background:#e3f6ee;color:#0b6b49}
+.pill.in{background:#eef0f4;border-color:#d9dde5;color:#374151}
+.pill.off{background:#eef0f4;border-color:#d9dde5;color:#9aa3b2;text-decoration:line-through}
+button.pill{cursor:pointer;font-size:13px;padding:3px 10px}
+.flow{display:flex;align-items:stretch;gap:0;flex-wrap:wrap;row-gap:10px}
+.node{border:1.5px solid var(--line);border-radius:10px;padding:8px 12px;background:#fff;display:flex;flex-direction:column;justify-content:center;gap:4px;min-width:150px}
+.node .t{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;font-size:13px}
+.node.in{border-color:#7aa2ff;background:#f5f8ff}
+.node.ref{border-color:#c4a6f5;background:#faf7ff}
+.node.mid{border-color:#f0b45a;background:#fffaf0}
+.node.out{border-color:#5cc49a;background:#f3fbf7}
+.plus{display:flex;align-items:center;padding:0 8px;font-size:20px;color:var(--muted)}
+.arr{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 10px;min-width:90px}
+.arr b{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;color:var(--brand)}
+.arr span{font-size:22px;line-height:1;color:var(--brand)}
+.stack{display:flex;flex-direction:column;gap:6px}
+.trace{display:grid;grid-template-columns:1.1fr 1.2fr 1fr;gap:12px}
+@media (max-width:1100px){.trace{grid-template-columns:1fr}}
+.tc{border:1px solid var(--line);border-radius:10px;padding:10px;background:#fbfcfe;min-width:0}
+.tc h4{margin:0 0 6px;font-size:13px;font-family:ui-monospace,Menlo,Consolas,monospace}
+.pills{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px;align-items:center}
+.pills .lbl{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;color:var(--muted);margin-right:4px}
+pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:10px 12px;overflow:auto;font-size:12px;line-height:1.5;margin:0}
+pre .k{color:#7dd3fc}pre .s{color:#fcd34d}pre .t{color:#86efac}pre .f{color:#f9a8d4}pre .ff{color:#f9a8d4}
+pre.small{font-size:11.5px;max-height:520px}
+.tabs,.bar{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px;align-items:center}
+.tab,.btn{cursor:pointer;padding:5px 12px;border-radius:8px;border:1px solid var(--line);background:#fff;font-size:13px;font-family:ui-monospace,Menlo,Consolas,monospace}
+.tab.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.pane{display:none}.pane.on{display:block}
+input[type=search]{padding:4px 8px;border:1px solid var(--line);border-radius:8px;font-size:13px}
+.kv{width:100%;border-collapse:collapse;font-size:12px}
+.kv td{border-bottom:1px dashed var(--line);padding:2px 4px;vertical-align:top}
+.kv td:first-child{color:var(--muted);white-space:nowrap;width:70px}
+.kv td.m{font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-all}
+.omit{border:1px dashed #9aa3b2;border-radius:8px;padding:14px;text-align:center;color:#6b7385;background:#eef0f4;font-family:ui-monospace,Menlo,Consolas,monospace}
+#tbl-sdk tbody tr.more{display:none}
+#tbl-sdk.showall tbody tr.more{display:table-row}
+@media print{nav{display:none}.pane{display:block!important}#tbl-sdk tbody tr.more{display:table-row}}
+
+td.need{background:#fff3bf !important;color:#8a6d00;font-size:11.5px}
+td.gold{background:#dce7ff !important}
+td.src{white-space:pre-wrap;min-width:200px;max-width:420px;word-break:break-word}
+.legend{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 10px;font-size:12.5px}
+.legend span{padding:1px 8px;border-radius:5px;border:1px solid #d5dbe5}
+.legend .l1{background:#fff3bf;color:#8a6d00}.legend .l2{background:#dce7ff}
+.sum td.n{text-align:right}
+
+.toolbar{position:sticky;top:0;z-index:30;background:rgba(255,255,255,.97);border-bottom:1px solid var(--line)}
+.toolbar .in{max-width:1800px;margin:0 auto;padding:8px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.prog{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;padding:3px 10px;border-radius:8px;background:#fff3bf;color:#8a6d00}
+.prog.done{background:#dcf5e7;color:#0b6b49}
+.dupc{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;padding:3px 10px;border-radius:8px;background:#eef0f4;color:#4b5563}
+.dupc.bad{background:#fde2e1;color:#b42318}
+.hint{color:#374151;font-size:13px}
+.saved{color:var(--muted);font-size:12px}
+.btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.danger{color:#b42318}
+main{max-width:1800px}
+.tabs{display:flex;gap:6px;margin:12px 0 0}
+.tab{cursor:pointer;padding:6px 14px;border-radius:9px 9px 0 0;border:1px solid var(--line);border-bottom:none;background:#eef1f6;font-size:14px}
+.tab.on{background:#fff;font-weight:700;color:var(--brand)}
+.pane{display:none}.pane.on{display:block}
+section.tabbed{border-top-left-radius:0;margin-top:0}
+.scroll.tall{max-height:76vh;overflow:auto}
+table.xl thead th{position:sticky;z-index:5}
+table.xl thead tr:nth-child(1) th{top:0}
+table.xl thead tr:nth-child(2) th{top:22px}
+table.xl .fix0{position:sticky;left:0;z-index:4}
+table.xl .fix1{position:sticky;left:32px;z-index:4;background:#fff}
+table.xl thead .fix0,table.xl thead .fix1{z-index:6;background:#e7ebf1}
+table.xl thead tr:nth-child(2) .fix1{background:#f3f6fa}
+table.xl .fix1{box-shadow:2px 0 0 #d5dbe5}
+table.xl td.fix1{font-weight:600}
+td.ed{padding:2px !important}
+td.ed input,td.ed textarea,td.ed select{display:block;width:100%;border:1px solid transparent;background:transparent;font:12.5px ui-monospace,Menlo,Consolas,monospace;padding:3px 5px;color:#172033}
+td.ed textarea{min-height:30px;resize:both}
+td.ed input:focus,td.ed textarea:focus,td.ed select:focus{outline:2px solid #2457d6;background:#fff}
+td.req.empty{background:#fff3bf !important}
+td.req.filled{background:#dcf5e7 !important}
+td.opt{background:#fbfcfe}
+td.ro{background:#f8f9fb}
+td.keys{white-space:normal;min-width:200px;max-width:380px;background:#f8f9fb}
+td.alg{font-family:ui-monospace,Menlo,Consolas,monospace;background:#f8f9fb;white-space:nowrap}
+tr.dup td{background:#fde2e1 !important}
+tr.dup td.fix0{background:#f5b7b1 !important;color:#7a1a12;font-weight:700}
+tr.sel td.fix0{outline:2px solid #2457d6;outline-offset:-2px}
+td.selc{text-align:center}
+.cnt{font-weight:700;text-align:center}
+#tbl-type-item td.fix1 input{min-width:90px}
+#tbl-type-item td.ed textarea[data-f=memo]{min-width:160px}
+#tbl-type-item td.ed textarea[data-f=output_mapping]{min-width:220px}
+.cnt.zero{color:#b3bac6;font-weight:400}
+td.wrap{white-space:pre-wrap;min-width:220px;max-width:520px;word-break:break-word}
+
+body{font-size:13.5px}
+td.cN{background:#fff3bf !important}
+td.orph{background:#fde2e1 !important}
+td.bad,td.bad select,td.bad input{background:#fde2e1 !important}
+input.bad{background:#fde2e1 !important;border-color:#f0a8a3 !important}
+input.yel{background:#fff3bf !important}
+td.ro,td.alg,td.sdk,td.keys,td.cntc,td.stc{background:#f8f9fb}
+td.cntc{text-align:center;font-weight:600}
+td.sdk{font-family:ui-monospace,Menlo,Consolas,monospace;white-space:nowrap;color:#4b5563}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.chip{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 11px;font-size:12.5px}
+.chip.on{background:#2457d6;color:#fff;border-color:#2457d6}
+.dupc.warn{background:#fff3bf;color:#8a6d00}
+.sub{margin:6px 0 4px;font-weight:700;font-size:14px;display:flex;align-items:center;gap:8px}
+.sub small{font-weight:400;color:var(--muted);font-size:12px}
+table.xl th{background:#f3f6fa;text-align:left;font-weight:700;white-space:nowrap}
+table.xl thead th{top:0}
+table.xl td.rn.selc{position:sticky;left:0;z-index:3}
+table.xl .fix1x{position:sticky;left:32px;z-index:3;background:#fff;box-shadow:2px 0 0 #d5dbe5}
+table.xl thead th.fix1x{z-index:6;background:#f3f6fa}
+table.xl th.fix0{z-index:6}
+td.pins{white-space:normal;min-width:260px}
+label.pn{display:inline-flex;flex-direction:column;margin:1px 3px 1px 0;font-size:10.5px;color:#6b7385;vertical-align:top}
+label.pn input,input.pin1{width:52px;border:1px solid var(--grid);border-radius:5px;padding:2px 4px;font:12.5px ui-monospace,Menlo,Consolas,monospace;background:#fff}
+label.pn.opt span{color:#9aa3b2}
+input.pin1{width:140px}
+td.its{white-space:normal;min-width:240px}
+.ci{display:inline-block;cursor:pointer;margin:1px 3px 1px 0;padding:1px 8px;border-radius:999px;border:1px solid var(--grid);color:#9aa3b2;background:#fff;font:12px ui-monospace,Menlo,Consolas,monospace;user-select:none}
+.ci.on{background:#e3f6ee;border-color:#9ad8bc;color:#0b6b49;font-weight:700}
+.ci.bad{background:#fde2e1;border-color:#f0a8a3;color:#b42318}
+td.stc{white-space:normal;min-width:200px;font-size:12px}
+b.e{color:#b42318}b.w{color:#8a6d00}b.k{color:#0b6b49}
+tr.perr td{background:#fff1f0 !important}
+tr.pwarn td{background:#fffbea !important}
+td.st{white-space:normal;min-width:160px;font-size:12px}
+td.mono{white-space:nowrap;font-size:12px}
+#tbl-p td i{font-style:normal;font-size:10.5px;color:#fff;background:#9aa3b2;border-radius:4px;padding:0 4px;margin-left:2px}
+#tbl-p td.ro{vertical-align:top}
+.lead{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0 2px;color:#374151;font-size:13px}
+.lead span.s{padding:2px 10px;border-radius:8px;border:1px solid var(--line);background:#fff}
+.lead span.s b{color:var(--brand)}
+details{margin:10px 0;border:1px solid var(--line);border-radius:8px;background:#fff;padding:6px 12px}
+details summary{cursor:pointer;font-weight:700;font-size:13.5px}
+#tbl-d td.ed textarea[data-f=spec]{min-width:210px}
+#tbl-d td.ed input{min-width:80px}
+#tbl-t td.ed textarea{min-width:150px}
+#tbl-t td.ed textarea[data-f=memo]{min-width:280px}
+#tbl-t td.ed textarea[data-f=type]{min-width:100px}
+#tbl-i td.ed textarea{min-width:130px}
+#tbl-i td.ed textarea[data-f=params]{min-width:300px}
+#tbl-i td.ed textarea[data-f=output_mapping]{min-width:220px}
+#tbl-i td.ed textarea[data-f=memo]{min-width:260px}
+#tbl-i td.ed select{min-width:190px}
+#tbl-d td.ed select{min-width:90px}
+
+#tbl-l td.ed textarea{min-width:150px}
+#tbl-l td.ed input{min-width:120px}
+#tbl-l td.ed textarea[data-f=args],#tbl-l td.ed textarea[data-f=params],#tbl-l td.ed textarea[data-f=outs]{min-width:300px}
+#tbl-l td.ed textarea[data-f=bias]{min-width:170px}
+#tbl-l td.ed textarea[data-f=alg]{min-width:190px}
+#tbl-l td.ed textarea[data-f=cond]{min-width:130px}
+#tbl-l td.ed textarea[data-f=pinkeys],#tbl-l td.ed textarea[data-f=pins]{min-width:130px}
+#tbl-l td.cf select{min-width:78px}
+#tbl-q td.ro{vertical-align:top}
+.sumbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0 6px;font-size:13px}
+.sumbar .s{padding:2px 10px;border-radius:8px;border:1px solid var(--line);background:#fff}
+.sumbar b.k{color:#0b6b49}.sumbar b.w{color:#8a6d00}
+.sumbar .nil{color:#6b7385;font-size:12px}
+label.pn.req span{font-weight:700;color:#1f2937}
+label.pn select{width:58px;border:1px solid var(--grid);border-radius:5px;padding:2px 2px;font:12.5px ui-monospace,Menlo,Consolas,monospace;background:#fff}
+label.pn select.bad,label.pn input.bad{background:#fde2e1 !important;border-color:#f0a8a3 !important}
+td.specs{white-space:normal;min-width:300px}
+</style>
+</head>
+<body>
+<div class="toolbar"><div class="in"><b>testplan · v9</b>
+<span class="dupc" id="c-d"></span><span class="dupc" id="c-r"></span><span class="dupc" id="c-e"></span><span class="dupc" id="c-w"></span><span class="dupc" id="c-y" style="background:#fff3bf;color:#8a6d00"></span>
+<button class="btn primary" id="save">엑셀로 저장</button>
+<button class="btn" id="saveJson">testplan_items.json으로 저장</button>
+<button class="btn" id="saveCsv">legacy 플랜 CSV로 저장</button>
+<button class="btn" id="reset">초기화</button>
+<span class="saved" id="saved"></span></div></div>
+<main>
+<div class="tabs"><button class="tab on" data-pane="p1">① 소자 입력표 (<span id="tabn1">0</span>)</button><button class="tab" data-pane="p2">② 새 방식 기준정보 (<span id="tabn2">0</span>)</button><button class="tab" data-pane="p3">③ 새 방식 최종 테스트플랜 (<span id="tabn3">0</span>)</button><button class="tab" data-pane="p4">④ legacy 기준정보 (<span id="tabn4">0</span>)</button><button class="tab" data-pane="p5">⑤ legacy 최종 테스트플랜 (<span id="tabn5">0</span>)</button></div>
+<section class="tabbed pane on" id="p1">
+  <div class="lead"><span class="s"><b>DUT 1개 = 1행</b></span><span>type을 고르면 핀 칸·측정 항목·스펙이 자동으로 채워집니다. 핀은 번호만 넣고, 한 핀에 두 개를 묶으면 <b>1_3</b>처럼 씁니다. 이 입력 하나로 ③과 ⑤가 함께 만들어집니다.</span></div>
+  <div class="bar"><button class="btn" id="addD">DUT 추가</button><button class="btn" id="copyD">DUT 복사</button><button class="btn danger" id="delD">DUT 삭제</button></div>
+  <div class="scroll tall" id="wrapD"></div>
+</section>
+<section class="tabbed pane" id="p2">
+  <div class="sub">type 정의 <small>type마다 핀 순서와 기본 측정 항목</small></div>
+  <div class="bar"><button class="btn" id="addT">type 추가</button><button class="btn" id="copyT">type 복사</button><button class="btn danger" id="delT">type 삭제</button></div>
+  <div class="scroll" id="wrapT"></div>
+  <div class="sub" style="margin-top:18px">type × 측정 항목 <small>항목마다 알고리즘·출력·인자</small></div>
+  <div class="bar"><button class="btn" id="addI">항목 추가</button><button class="btn" id="copyI">항목 복사</button><button class="btn danger" id="delI">항목 삭제</button></div>
+  <div class="chips" id="chips"></div>
+  <div class="scroll tall" id="wrapI"></div>
+  <div class="sub" style="margin-top:18px">참조 <small>읽기 전용</small></div>
+  <div id="wrapR"></div>
+</section>
+<section class="tabbed pane" id="p3">
+  <div class="sumbar" id="sum3"></div>
+  <div class="lead"><span>①과 ②에서 자동으로 만든 표입니다 (읽기 전용). 고치려면 ①이나 ②를 고치세요.</span></div>
+  <div class="scroll tall" id="wrapP"></div>
+</section>
+<section class="tabbed pane" id="p4">
+  <div class="sub">legacy 기준정보 <small>type × 항목 1행 (② 와 같은 키)</small></div>
+  <div class="bar"><button class="btn" id="addL">행 추가</button><button class="btn" id="copyL">행 복사</button><button class="btn danger" id="delL">행 삭제</button></div>
+  <div class="scroll tall" id="wrapL"></div>
+</section>
+<section class="tabbed pane" id="p5">
+  <div class="sumbar" id="sum5"></div>
+  <div class="lead"><span>①과 ④에서 자동으로 만든 표입니다 (읽기 전용). 고치려면 ①이나 ④를 고치세요.</span></div>
+  <div class="scroll tall" id="wrapQ"></div>
+</section>
+</main>
+
+<script>window.DATA = {"ref": [{"no": 1, "family": "bjt_vbe", "algorithm_id": "dc_parametric_pin_table", "source_keys": ["MEAS_VALUE02", "MEAS_VALUE04"], "public_names": ["VE", "VB"], "device_type": "bjt", "params": "DELAY_S [open] (s); FORCE_COMP=2 2 200E-6 2 4E-2 0 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 [fixed]; FORCE_VALUE [open]; INSTRUMENT=PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU [fixed]; INTEGRATION [open]; MEAS_RANGE=0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 [fixed]; MODE=FI__ FIMV FV__ FIMV FV__ FV__ OFF OFF OFF OFF OFF OFF OFF OFF OFF OFF OFF OFF OFF OFF [fixed]", "pins": "PIN01=PIN1, PIN02=PIN2, PIN03=PIN3, PIN04=PIN4, PIN05=PIN5, PIN06=PIN6, PIN07=PIN7, PIN08=PIN8, PIN09=PIN9, PIN10=PIN10, PIN11=PIN11, PIN12=PIN12, PIN13=PIN13, PIN14=PIN14, PIN15=PIN15, PIN16=PIN16, PIN17=PIN17, PIN18=PIN18, PIN19=PIN19, PIN20=PIN20", "evidence": "release_families_candidate_rows.csv family=bjt_vbe; authoring_registry.json condition_families[bjt_vbe] (output_mapping, field_policy)"}, {"no": 2, "family": "breakdown_voltage", "algorithm_id": "resistance_pin_table", "source_keys": ["MEAS_VALUE01"], "public_names": ["BV"], "device_type": "generic", "params": "DELAY_S [open] (s); FORCE_COMP=10 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 [fixed]; FORCE_VALUE [open]; INSTRUMENT=PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU [fixed]; INTEGRATION=SHORT SHORT SHORT SHORT SHORT SHORT SHORT SHORT SHORT SHORT SHORT SHORT [fixed]; MEAS_RANGE=0 0 0 0 0 0 0 0 0 0 0 0 [fixed]; MODE=FIMV FV__ FV__ FV__ FV__ FV__ FV__ FV__ FV__ FV__ FV__ FV__ [fixed]", "pins": "PIN01=PIN1, PIN02=PIN2, PIN03=PIN3, PIN04=PIN4, PIN05=PIN5, PIN06=PIN6, PIN07=PIN7, PIN08=PIN8, PIN09=PIN9, PIN10=PIN10, PIN11=PIN11, PIN12=PIN12", "evidence": "release_families_candidate_rows.csv family=breakdown_voltage; authoring_registry.json condition_families[breakdown_voltage] (output_mapping, field_policy)"}, {"no": 3, "family": "bti_shift_regression_fet8", "algorithm_id": "bti_shift_regression_fet8", "source_keys": ["PRE_VT_RAW", "REF_IG_RAW", "REF_ID_RAW", "INTERCEPT_RAW", "SLOPE_RAW", "GOF_RAW", "SHIFT_1_RAW", "SHIFT_2_RAW"], "public_names": ["PRE_VT", "REF_IG", "REF_ID", "INTERCEPT", "SLOPE", "GOF", "SHIFT_1", "SHIFT_2"], "device_type": "fet", "params": "INTEGRATION [open]; POLARITY [open]; PRE_SWEEP [open]; REF_BIAS [open]; REG_WINDOW [open]; STATIC_BIAS [open]; STRESS_SEQUENCE [open]", "pins": "PIN01=PIN1, PIN02=PIN2, PIN03=PIN3, PIN04=PIN4, PIN05=PIN5, PIN06=PIN6, PIN07=PIN7, PIN08=PIN8", "evidence": "release_families_candidate_rows.csv family=bti_shift_regression_fet8; authoring_registry.json condition_families[bti_shift_regression_fet8] (output_mapping, field_policy)"}, {"no": 4, "family": "bti_threshold_sense", "algorithm_id": "threshold_search_fet8", "source_keys": ["VT_SAT"], "public_names": ["VSENSE"], "device_type": "fet", "params": "BULK_PIN=BULK [fixed]; DELAY_S [open] (s); DRAIN_PIN=DRAIN [fixed]; GATE_PIN=GATE [fixed]; ID_COMP=1E-1 [fixed] (A); IG_COMP=1E-2 [fixed] (A); INTEGRATION [open]; I_TARGET [open] (A); SOURCE_PIN=SOURCE [fixed]; VB [open] (V); VD_LIN [open] (V); VD_SAT [open] (V); VG_START [open] (V); VG_STOP [open] (V); VS [open] (V)", "pins": "PIN05=PIN5, PIN06=PIN6, PIN07=PIN7, PIN08=PIN8", "evidence": "release_families_candidate_rows.csv family=bti_threshold_sense; authoring_registry.json condition_families[bti_threshold_sense] (output_mapping, field_policy)"}, {"no": 5, "family": "calculation_expression", "algorithm_id": "calculation_expression", "source_keys": ["RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT", "RESULT"], "public_names": ["PLUS", "MINUS", "MULTI", "DIV", "ABS_PLUS", "ABS_MINUS", "ABS_MULTI", "ABS_DIV", "REXT_CAL", "HCI_PER_ID", "ACPERF1", "ACPERF2", "ACPERF3", "BOOLEAN", "SUM_5ITEMS", "DIBL", "CB2", "RODLIN2", "RODLIN4", "RODLIN5", "RODLIN8", "RODSAT4", "RODLIN1", "RODLIN3", "RODLAVG", "NSLOPE3", "REXT3", "RCH3", "IEFF", "SSAT", "VT_OFF", "VBE", "ISTBY", "ISTBY_R", "ISTBY_H", "ISTBY_H_R", "ISTBY_L", "ISTBY_L_R"], "device_type": "generic", "params": "ARG01 [open]; ARG02 [open]; ARG03 [open]; ARG04 [open]; ARG05 [open]; ARG06 [open]; ARG07 [open]; ARG08 [open]; ARG09 [open]; ARG10 [open]; ARG11 [open]; ARG12 [open]; FORMULA [open]", "pins": "", "evidence": "release_families_candidate_rows.csv family=calculation_expression; authoring_registry.json condition_families[calculation_expression] (output_mapping, field_policy)"}, {"no": 6, "family": "capacitance_2term", "algorithm_id": "capacitance_2term", "source_keys": ["CAP"], "public_names": ["CAP"], "device_type": "generic", "params": "CMU_GUARD_PIN=PIN3 [fixed]; CMU_HIGH_PIN=PIN1 [fixed]; CMU_LOW_PIN=PIN2 [fixed]; DELAY_S [open] (s); FREQ [open] (Hz); INSTRUMENT [open]; INTEGRATION [open]; SMU_COMP [open] (A); SMU_PIN [open]; SMU_V [open] (V); VAC [open] (V); VBIAS [open] (V)", "pins": "", "evidence": "release_families_candidate_rows.csv family=capacitance_2term; authoring_registry.json condition_families[capacitance_2term] (output_mapping, field_policy)"}, {"no": 7, "family": "fet_current", "algorithm_id": "dc_parametric_pin_table", "source_keys": ["MEAS_VALUE01", "MEAS_VALUE02", "MEAS_VALUE03", "MEAS_VALUE04"], "public_names": ["ID", "IG", "IS", "IB"], "device_type": "fet", "params": "DELAY_S [open] (s); FORCE_COMP=1E-1 1E-1 1E-1 1E-1 1E-1 [fixed] (A); FORCE_VALUE [open] (V); INSTRUMENT=PSMU PSMU PSMU PSMU PSMU [fixed]; INTEGRATION=SHORT SHORT SHORT SHORT SHORT [fixed]; MEAS_RANGE=1E-6 1E-6 1E-6 1E-6 1E-6 [fixed] (A); MODE=FVMI FVMI FVMI FVMI FVMI [fixed]", "pins": "PIN01=DRAIN, PIN02=GATE, PIN03=SOURCE, PIN04=BULK, PIN05=PIN5", "evidence": "release_families_candidate_rows.csv family=fet_current; authoring_registry.json condition_families[fet_current] (output_mapping, field_policy)"}, {"no": 8, "family": "fet_current_medium", "algorithm_id": "dc_parametric_pin_table", "source_keys": ["MEAS_VALUE01", "MEAS_VALUE02", "MEAS_VALUE03", "MEAS_VALUE04"], "public_names": ["ID", "IG", "IS", "IB"], "device_type": "fet", "params": "DELAY_S [open] (s); FORCE_COMP=1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 [fixed]; FORCE_VALUE [open]; INSTRUMENT=PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU [fixed]; INTEGRATION=MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM [fixed]; MEAS_RANGE=0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 [fixed]; MODE=FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI [fixed]", "pins": "PIN01=PIN1, PIN02=PIN2, PIN03=PIN3, PIN04=PIN4, PIN05=PIN5, PIN06=PIN6, PIN07=PIN7, PIN08=PIN8, PIN09=PIN9, PIN10=PIN10, PIN11=PIN11, PIN12=PIN12, PIN13=PIN13, PIN14=PIN14, PIN15=PIN15, PIN16=PIN16, PIN17=PIN17, PIN18=PIN18, PIN19=PIN19, PIN20=PIN20", "evidence": "release_families_candidate_rows.csv family=fet_current_medium; authoring_registry.json condition_families[fet_current_medium] (output_mapping, field_policy)"}, {"no": 9, "family": "fet_effective_current", "algorithm_id": "iv_multi_bias_fet8", "source_keys": ["ID_POINT01", "ID_POINT02"], "public_names": ["IHIGH", "ILOW"], "device_type": "fet", "params": "BULK_PIN=BULK [fixed]; DELAY_S [open] (s); DRAIN_PIN=DRAIN [fixed]; GATE_PIN=GATE [fixed]; ID_COMP=1E-1 [fixed] (A); IG_COMP=1E-2 [fixed] (A); INTEGRATION [open]; POINT_COUNT [open]; SOURCE_PIN=SOURCE [fixed]; VB [open]; VD [open]; VG [open]; VG_OFFSET [open]; VS [open]; VT_REF [open] (V)", "pins": "PIN05=PIN5, PIN06=PIN6, PIN07=PIN7, PIN08=PIN8", "evidence": "release_families_candidate_rows.csv family=fet_effective_current; authoring_registry.json condition_families[fet_effective_current] (output_mapping, field_policy)"}, {"no": 10, "family": "fet_gate_leakage", "algorithm_id": "iv_multi_bias_fet8", "source_keys": ["ID_POINT01", "IG_POINT01"], "public_names": ["IGINV", "IGINV_G"], "device_type": "fet", "params": "BULK_PIN=BULK [fixed]; DELAY_S [open] (s); DRAIN_PIN=DRAIN [fixed]; GANG=DRAIN_PIN SOURCE_PIN [fixed]; GATE_PIN=GATE [fixed]; ID_COMP=1E-1 [fixed] (A); IG_COMP=1E-2 [fixed] (A); INTEGRATION [open]; POINT_COUNT [open]; SOURCE_PIN=SOURCE [fixed]; VB [open]; VD [open]; VG [open]; VG_OFFSET [open]; VS [open]; VT_REF [open] (V)", "pins": "PIN05=PIN5, PIN06=PIN6, PIN07=PIN7, PIN08=PIN8", "evidence": "release_families_candidate_rows.csv family=fet_gate_leakage; authoring_registry.json condition_families[fet_gate_leakage] (output_mapping, field_policy)"}, {"no": 11, "family": "fet_iod_linear", "algorithm_id": "iv_multi_bias_fet8", "source_keys": ["ID_POINT01", "ID_POINT02", "ID_POINT03"], "public_names": ["IODLIN1", "IODLIN2", "IODLIN3"], "device_type": "fet", "params": "BULK_PIN=BULK [fixed]; DELAY_S [open] (s); DRAIN_PIN=DRAIN [fixed]; GATE_PIN=GATE [fixed]; ID_COMP=1E-1 [fixed] (A); IG_COMP=1E-2 [fixed] (A); INTEGRATION [open]; POINT_COUNT [open]; SOURCE_PIN=SOURCE [fixed]; VB [open]; VD [open]; VG [open]; VG_OFFSET [open]; VS [open]; VT_REF [open] (V)", "pins": "PIN05=PIN5, PIN06=PIN6, PIN07=PIN7, PIN08=PIN8", "evidence": "release_families_candidate_rows.csv family=fet_iod_linear; authoring_registry.json condition_families[fet_iod_linear] (output_mapping, field_policy)"}, {"no": 12, "family": "fet_iod_saturation", "algorithm_id": "iv_multi_bias_fet8", "source_keys": ["ID_POINT01", "ID_POINT02", "ID_POINT03"], "public_names": ["IODSAT1", "IODSAT2", "IODSAT3"], "device_type": "fet", "params": "BULK_PIN=BULK [fixed]; DELAY_S [open] (s); DRAIN_PIN=DRAIN [fixed]; GATE_PIN=GATE [fixed]; ID_COMP=1E-1 [fixed] (A); IG_COMP=1E-2 [fixed] (A); INTEGRATION [open]; POINT_COUNT [open]; SOURCE_PIN=SOURCE [fixed]; VB [open]; VD [open]; VG [open]; VG_OFFSET [open]; VS [open]; VT_REF [open] (V)", "pins": "PIN05=PIN5, PIN06=PIN6, PIN07=PIN7, PIN08=PIN8", "evidence": "release_families_candidate_rows.csv family=fet_iod_saturation; authoring_registry.json condition_families[fet_iod_saturation] (output_mapping, field_policy)"}, {"no": 13, "family": "fet_rodlin_5pt", "algorithm_id": "iv_multi_bias_fet4", "source_keys": ["ID_POINT01", "ID_POINT02", "ID_POINT03", "ID_POINT04", "ID_POINT05"], "public_names": ["IODLIN2", "IODLIN4", "IODLIN5", "IODLIN8", "IODSAT4"], "device_type": "fet", "params": "BULK_PIN=BULK [fixed]; DELAY_S [open] (s); DRAIN_PIN=DRAIN [fixed]; GATE_PIN=GATE [fixed]; ID_COMP=1E-1 [fixed] (A); IG_COMP=1E-2 [fixed] (A); INTEGRATION [open]; POINT_COUNT [open]; SOURCE_PIN=SOURCE [fixed]; VB [open]; VD [open]; VG [open]; VG_OFFSET [open]; VS [open]; VT_REF [open] (V)", "pins": "", "evidence": "release_families_candidate_rows.csv family=fet_rodlin_5pt; authoring_registry.json condition_families[fet_rodlin_5pt] (output_mapping, field_policy)"}, {"no": 14, "family": "fet_subthreshold_slope", "algorithm_id": "iv_multi_bias_fet8", "source_keys": ["IS_POINT01", "IS_POINT02"], "public_names": ["IS1", "IS2"], "device_type": "fet", "params": "BULK_PIN=BULK [fixed]; DELAY_S [open] (s); DRAIN_PIN=DRAIN [fixed]; GATE_PIN=GATE [fixed]; ID_COMP=1E-1 [fixed] (A); IG_COMP=1E-2 [fixed] (A); INTEGRATION [open]; POINT_COUNT [open]; SOURCE_PIN=SOURCE [fixed]; VB [open]; VD [open]; VG [open]; VG_OFFSET [open]; VS [open]; VT_REF [open] (V)", "pins": "PIN05=PIN5, PIN06=PIN6, PIN07=PIN7, PIN08=PIN8", "evidence": "release_families_candidate_rows.csv family=fet_subthreshold_slope; authoring_registry.json condition_families[fet_subthreshold_slope] (output_mapping, field_policy)"}, {"no": 15, "family": "fet_sweep_iv", "algorithm_id": "sweep_trace_pin_table", "source_keys": ["POINT_COUNT_RAW"], "public_names": ["POINT_COUNT_RAW"], "device_type": "fet", "params": "INTEGRATION=SHORT [fixed]; MEAS_RANGE=0 0 0 0 0 [fixed]; STATIC_COMP=0.1 0.1 0.1 0.1 0.1 [fixed]; STATIC_FORCE [open] (V); STEP_DELAY_S [open] (s); SWEEP_LIMIT=0.1 [fixed] (A); SWEEP_MODE=LINEAR_V_MEASURE_I [fixed]; SWEEP_START [open] (V); SWEEP_STEP [open] (V); SWEEP_STOP [open] (V)", "pins": "PIN01=None, PIN02=PIN2, PIN03=PIN3, PIN04=PIN4", "evidence": "release_families_candidate_rows.csv family=fet_sweep_iv; authoring_registry.json condition_families[fet_sweep_iv] (output_mapping, field_policy)"}, {"no": 16, "family": "fet_threshold_vt", "algorithm_id": "threshold_search_fet8", "source_keys": ["VT_LIN", "VT_SAT"], "public_names": ["VTLIN", "VTSAT"], "device_type": "fet", "params": "BULK_PIN=BULK [fixed]; DELAY_S [open] (s); DRAIN_PIN=DRAIN [fixed]; GATE_PIN=GATE [fixed]; ID_COMP=1E-1 [fixed] (A); IG_COMP=1E-2 [fixed] (A); INTEGRATION [open]; I_TARGET [open] (A); L [open] (um); Num [open]; SOURCE_PIN=SOURCE [fixed]; VB [open] (V); VD_LIN [open] (V); VD_SAT [open] (V); VG_START [open] (V); VG_STOP [open] (V); VS [open] (V); W [open] (um); dL [open] (um); dW [open] (um)", "pins": "PIN05=PIN5, PIN06=PIN6, PIN07=PIN7, PIN08=PIN8", "evidence": "release_families_candidate_rows.csv family=fet_threshold_vt; authoring_registry.json condition_families[fet_threshold_vt] (output_mapping, field_policy)"}, {"no": 17, "family": "frequency_ring_oscillator", "algorithm_id": "frequency_ring_oscillator", "source_keys": ["FREQ", "IDD_QUIET", "IDDA", "IDRIVE", "ACREFF", "CEFF"], "public_names": ["FREQ", "IDDQ", "IDDA", "IDRIVE", "ACREFF", "CEFF"], "device_type": "logic", "params": "DELAY_S [open] (s); EN_PIN=PIN4 [fixed]; FMU_EDGE [open]; FMU_IMP [open]; FREQ_DELAY [open] (s); GATE_TIME_S [open] (s); IDD_COMP=1E-1 [fixed] (A); INTEGRATION [open]; NO_LOOP [open]; OSC_OUT_PIN=3 [fixed]; RAMP_STEPS [open]; SUP_A_PIN=PIN5 [fixed]; SUP_B_PIN=PIN3 [fixed]; SUP_COMP=1E-1 [fixed] (A); TARGET_ID [open] (A); VDD [open] (V); VDD_PIN=PIN2 [fixed]; VSUP_A [open] (V); VSUP_B [open] (V); VTH [open] (V); V_EN_OFF [open] (V); V_EN_ON [open] (V)", "pins": "", "evidence": "release_families_candidate_rows.csv family=frequency_ring_oscillator; authoring_registry.json condition_families[frequency_ring_oscillator] (output_mapping, field_policy)"}, {"no": 18, "family": "latchup_supply_io", "algorithm_id": "latchup_supply_io", "source_keys": ["POINT_COUNT_RAW", "VT", "VH", "VT_I", "VH_I"], "public_names": ["POINT_COUNT_RAW", "VTRIG", "VHOLD", "VTRIG_I", "VHOLD_I"], "device_type": "generic", "params": "DELAY_S [open] (s); INTEGRATION [open]; IO_PIN=PIN1 [fixed]; ISTART [open] (A); ISTEP [open] (A); ISTOP [open] (A); I_END [open] (A); SUPPLY1_PIN=PIN2 [fixed]; SUPPLY2_PIN=PIN3 [fixed]; SUPPLY3_PIN=PIN4 [fixed]; SUP_COMP=1E-1 [fixed] (A); V_COMP [open] (V)", "pins": "", "evidence": "release_families_candidate_rows.csv family=latchup_supply_io; authoring_registry.json condition_families[latchup_supply_io] (output_mapping, field_policy)"}, {"no": 19, "family": "latchup_sweep_trace", "algorithm_id": "sweep_trace_pin_table", "source_keys": ["POINT_COUNT_RAW"], "public_names": ["POINT_COUNT_RAW"], "device_type": "generic", "params": "INTEGRATION=SHORT [fixed]; MEAS_RANGE=0 0 0 0 0 [fixed]; STATIC_COMP=0.1 0.1 0.1 0.1 0.1 [fixed]; STATIC_FORCE [open]; STEP_DELAY_S [open] (s); SWEEP_LIMIT=5 [fixed]; SWEEP_MODE=LINEAR_I_MEASURE_V [fixed]; SWEEP_START [open]; SWEEP_STEP [open]; SWEEP_STOP [open]", "pins": "PIN01=PIN1, PIN02=PIN2, PIN03=PIN3, PIN04=PIN4, PIN05=PIN5", "evidence": "release_families_candidate_rows.csv family=latchup_sweep_trace; authoring_registry.json condition_families[latchup_sweep_trace] (output_mapping, field_policy)"}, {"no": 20, "family": "logic_inv_chain_hold", "algorithm_id": "dc_parametric_pin_table", "source_keys": ["MEAS_VALUE02", "MEAS_VALUE02", "MEAS_VALUE02", "MEAS_VALUE02", "MEAS_VALUE02", "MEAS_VALUE02", "MEAS_VALUE02", "MEAS_VALUE02", "MEAS_VALUE04", "MEAS_VALUE04", "MEAS_VALUE04", "MEAS_VALUE04", "MEAS_VALUE04", "MEAS_VALUE04", "MEAS_VALUE04", "MEAS_VALUE04", "MEAS_VALUE02", "MEAS_VALUE02", "MEAS_VALUE02", "MEAS_VALUE02", "MEAS_VALUE02", "MEAS_VALUE02", "MEAS_VALUE02", "MEAS_VALUE02", "MEAS_VALUE04", "MEAS_VALUE04", "MEAS_VALUE04", "MEAS_VALUE04", "MEAS_VALUE04", "MEAS_VALUE04", "MEAS_VALUE04", "MEAS_VALUE04", "MEAS_VALUE02", "MEAS_VALUE02", "MEAS_VALUE02", "MEAS_VALUE02", "MEAS_VALUE02", "MEAS_VALUE02", "MEAS_VALUE02", "MEAS_VALUE02", "MEAS_VALUE04", "MEAS_VALUE04", "MEAS_VALUE04", "MEAS_VALUE04", "MEAS_VALUE04", "MEAS_VALUE04", "MEAS_VALUE04", "MEAS_VALUE04"], "public_names": ["IDDA_13", "IDDA_14", "IDDA_15", "IDDA_16", "IDDA_17", "IDDA_18", "IDDA_19", "IDDA_20", "VOUT_13", "VOUT_14", "VOUT_15", "VOUT_16", "VOUT_17", "VOUT_18", "VOUT_19", "VOUT_20", "IDDA_21", "IDDA_22", "IDDA_23", "IDDA_24", "IDDA_25", "IDDA_26", "IDDA_27", "IDDA_28", "VOUT_21", "VOUT_22", "VOUT_23", "VOUT_24", "VOUT_25", "VOUT_26", "VOUT_27", "VOUT_28", "IDDA_29", "IDDA_30", "IDDA_35", "IDDA_40", "IDDA_45", "IDDA_50", "IDDA_55", "IDDA_60", "VOUT_29", "VOUT_30", "VOUT_35", "VOUT_40", "VOUT_45", "VOUT_50", "VOUT_55", "VOUT_60"], "device_type": "logic", "params": "DELAY_S [open] (s); FORCE_COMP=1E-3 1E-3 1E-3 3.0 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 [fixed]; FORCE_VALUE [open]; INSTRUMENT=PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU [fixed]; INTEGRATION [open]; MEAS_RANGE=0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 [fixed]; MODE=FV__ FVMI FV__ FIMV OFF OFF OFF OFF OFF OFF OFF OFF OFF OFF OFF OFF OFF OFF OFF OFF [fixed]", "pins": "PIN01=PIN1, PIN02=PIN2, PIN03=PIN3, PIN04=PIN4, PIN05=PIN5, PIN06=PIN6, PIN07=PIN7, PIN08=PIN8, PIN09=PIN9, PIN10=PIN10, PIN11=PIN11, PIN12=PIN12, PIN13=PIN13, PIN14=PIN14, PIN15=PIN15, PIN16=PIN16, PIN17=PIN17, PIN18=PIN18, PIN19=PIN19, PIN20=PIN20", "evidence": "release_families_candidate_rows.csv family=logic_inv_chain_hold; authoring_registry.json condition_families[logic_inv_chain_hold] (output_mapping, field_policy)"}, {"no": 21, "family": "pin_leakage", "algorithm_id": "dc_parametric_pin_table", "source_keys": ["MEAS_VALUE01", "MEAS_VALUE02", "MEAS_VALUE03", "MEAS_VALUE04", "MEAS_VALUE05"], "public_names": ["ILEAK_P1", "ILEAK_P2", "ILEAK_P3", "ILEAK_P4", "ILEAK_P5"], "device_type": "generic", "params": "DELAY_S [open] (s); FORCE_COMP=1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 [fixed]; FORCE_VALUE [open]; INSTRUMENT=PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU [fixed]; INTEGRATION [open]; MEAS_RANGE=0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 [fixed]; MODE=FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI [fixed]", "pins": "PIN01=PIN1, PIN02=PIN2, PIN03=PIN3, PIN04=PIN4, PIN05=PIN5, PIN06=PIN6, PIN07=PIN7, PIN08=PIN8, PIN09=PIN9, PIN10=PIN10, PIN11=PIN11, PIN12=PIN12, PIN13=PIN13, PIN14=PIN14, PIN15=PIN15, PIN16=PIN16, PIN17=PIN17, PIN18=PIN18, PIN19=PIN19, PIN20=PIN20", "evidence": "release_families_candidate_rows.csv family=pin_leakage; authoring_registry.json condition_families[pin_leakage] (output_mapping, field_policy)"}, {"no": 22, "family": "pin_leakage_medium", "algorithm_id": "dc_parametric_pin_table", "source_keys": ["MEAS_VALUE01", "MEAS_VALUE02", "MEAS_VALUE03", "MEAS_VALUE04", "MEAS_VALUE05"], "public_names": ["ILEAK_P1", "ILEAK_P2", "ILEAK_P3", "ILEAK_P4", "ILEAK_P5"], "device_type": "generic", "params": "DELAY_S [open] (s); FORCE_COMP=1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 [fixed]; FORCE_VALUE [open]; INSTRUMENT=PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU [fixed]; INTEGRATION=MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM [fixed]; MEAS_RANGE=0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 [fixed]; MODE=FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI [fixed]", "pins": "PIN01=PIN1, PIN02=PIN2, PIN03=PIN3, PIN04=PIN4, PIN05=PIN5, PIN06=PIN6, PIN07=PIN7, PIN08=PIN8, PIN09=PIN9, PIN10=PIN10, PIN11=PIN11, PIN12=PIN12, PIN13=PIN13, PIN14=PIN14, PIN15=PIN15, PIN16=PIN16, PIN17=PIN17, PIN18=PIN18, PIN19=PIN19, PIN20=PIN20", "evidence": "release_families_candidate_rows.csv family=pin_leakage_medium; authoring_registry.json condition_families[pin_leakage_medium] (output_mapping, field_policy)"}, {"no": 23, "family": "power_gate_standby", "algorithm_id": "dc_parametric_pin_table", "source_keys": ["MEAS_VALUE01", "MEAS_VALUE02", "MEAS_VALUE03", "MEAS_VALUE04"], "public_names": ["IDD_PG", "ISS_PG", "IPW_PG", "INW_PG"], "device_type": "logic", "params": "DELAY_S [open] (s); FORCE_COMP=1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 [fixed]; FORCE_VALUE [open]; INSTRUMENT=PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU [fixed]; INTEGRATION [open]; MEAS_RANGE=0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 [fixed]; MODE=FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI [fixed]", "pins": "PIN01=PIN1, PIN02=PIN2, PIN03=PIN3, PIN04=PIN4, PIN05=PIN5, PIN06=PIN6, PIN07=PIN7, PIN08=PIN8, PIN09=PIN9, PIN10=PIN10, PIN11=PIN11, PIN12=PIN12, PIN13=PIN13, PIN14=PIN14, PIN15=PIN15, PIN16=PIN16, PIN17=PIN17, PIN18=PIN18, PIN19=PIN19, PIN20=PIN20", "evidence": "release_families_candidate_rows.csv family=power_gate_standby; authoring_registry.json condition_families[power_gate_standby] (output_mapping, field_policy)"}, {"no": 24, "family": "probe_leakage", "algorithm_id": "dc_parametric_pin_table", "source_keys": ["MEAS_VALUE01", "MEAS_VALUE02", "MEAS_VALUE03", "MEAS_VALUE04"], "public_names": ["PCHKLKG", "PCHKLKG_P2", "PCHKLKG_P3", "PCHKLKG_P4"], "device_type": "generic", "params": "DELAY_S [open] (s); FORCE_COMP=1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 [fixed]; FORCE_VALUE [open]; INSTRUMENT=PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU [fixed]; INTEGRATION=MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM MEDIUM [fixed]; MEAS_RANGE=0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 [fixed]; MODE=FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI [fixed]", "pins": "PIN01=PIN1, PIN02=PIN2, PIN03=PIN3, PIN04=PIN4, PIN05=PIN5, PIN06=PIN6, PIN07=PIN7, PIN08=PIN8, PIN09=PIN9, PIN10=PIN10, PIN11=PIN11, PIN12=PIN12, PIN13=PIN13, PIN14=PIN14, PIN15=PIN15, PIN16=PIN16, PIN17=PIN17, PIN18=PIN18, PIN19=PIN19, PIN20=PIN20", "evidence": "release_families_candidate_rows.csv family=probe_leakage; authoring_registry.json condition_families[probe_leakage] (output_mapping, field_policy)"}, {"no": 25, "family": "probe_resistance", "algorithm_id": "resistance_pin_table", "source_keys": ["RESISTANCE01", "RESISTANCE02", "RESISTANCE03"], "public_names": ["PCHKRES", "PCHKRES_P2", "PCHKRES_P3"], "device_type": "generic", "params": "DELAY_S [open] (s); FORCE_COMP=1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 [fixed]; FORCE_VALUE [open]; INSTRUMENT=PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU [fixed]; INTEGRATION=SHORT SHORT SHORT SHORT SHORT SHORT SHORT SHORT SHORT SHORT SHORT SHORT [fixed]; MEAS_RANGE=0 0 0 0 0 0 0 0 0 0 0 0 [fixed]; MODE=FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI [fixed]", "pins": "PIN01=PIN1, PIN02=PIN2, PIN03=PIN3, PIN04=PIN4, PIN05=PIN5, PIN06=PIN6, PIN07=PIN7, PIN08=PIN8, PIN09=PIN9, PIN10=PIN10, PIN11=PIN11, PIN12=PIN12", "evidence": "release_families_candidate_rows.csv family=probe_resistance; authoring_registry.json condition_families[probe_resistance] (output_mapping, field_policy)"}, {"no": 26, "family": "ramp_capture_2term", "algorithm_id": "ramp_capture_2term", "source_keys": ["V_FAIL", "I_FAIL", "FAIL_TYPE", "I_FIRST"], "public_names": ["VRAMP_V", "VRAMP_I", "VRAMP_TYPE", "VRAMP_I0"], "device_type": "generic", "params": "BASE_PIN=PIN2 [fixed]; HARD_FAIL_I [open] (A); INTEGRATION [open]; I_COMP [open] (A); RAMP_PIN=PIN1 [fixed]; SOFT_FAIL_RATIO=0 [fixed]; STEP_DELAY_S [open] (s); VSTART [open] (V); VSTEP [open] (V); VSTOP [open] (V)", "pins": "", "evidence": "release_families_candidate_rows.csv family=ramp_capture_2term; authoring_registry.json condition_families[ramp_capture_2term] (output_mapping, field_policy)"}, {"no": 27, "family": "resistance_2term", "algorithm_id": "resistance_pin_table", "source_keys": ["RESISTANCE01", "RESISTANCE02", "RESISTANCE03", "RESISTANCE04", "RESISTANCE05", "RESISTANCE06", "RESISTANCE07", "RESISTANCE08"], "public_names": ["RS2T", "RS2TP2", "RS2TP3", "RS2TP4", "RS2TP5", "RS2TP6", "RS2TP7", "RS2TP8"], "device_type": "generic", "params": "DELAY_S [open] (s); FORCE_COMP=1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 [fixed]; FORCE_VALUE [open]; INSTRUMENT=PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU PSMU [fixed]; INTEGRATION=SHORT SHORT SHORT SHORT SHORT SHORT SHORT SHORT SHORT SHORT SHORT SHORT [fixed]; MEAS_RANGE=0 0 0 0 0 0 0 0 0 0 0 0 [fixed]; MODE=FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI [fixed]", "pins": "PIN01=PIN1, PIN02=PIN2, PIN03=PIN3, PIN04=PIN4, PIN05=PIN5, PIN06=PIN6, PIN07=PIN7, PIN08=PIN8, PIN09=PIN9, PIN10=PIN10, PIN11=PIN11, PIN12=PIN12", "evidence": "release_families_candidate_rows.csv family=resistance_2term; authoring_registry.json condition_families[resistance_2term] (output_mapping, field_policy)"}, {"no": 28, "family": "resistance_4term", "algorithm_id": "resistance_pin_table", "source_keys": ["RESISTANCE03"], "public_names": ["RS4T"], "device_type": "generic", "params": "DELAY_S [open] (s); FORCE_COMP=2.0 1E-1 10 10 4E-2 4E-2 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 [fixed]; FORCE_VALUE [open]; INSTRUMENT [open]; INTEGRATION [open]; KELVIN_DIFF [open]; MEAS_RANGE=0 0 0 0 0 0 0 0 0 0 0 0 [fixed]; MODE [open]; OFFSET_ENABLE [open]", "pins": "PIN01=PIN1, PIN02=PIN2, PIN03=PIN3, PIN04=PIN4, PIN05=PIN5, PIN06=PIN6, PIN07=PIN7, PIN08=PIN8, PIN09=PIN9, PIN10=PIN10, PIN11=PIN11, PIN12=PIN12", "evidence": "release_families_candidate_rows.csv family=resistance_4term; authoring_registry.json condition_families[resistance_4term] (output_mapping, field_policy)"}, {"no": 29, "family": "snm_sram6t", "algorithm_id": "snm_sram6t", "source_keys": ["SNM", "SNM_L", "SNM_R", "IREAD", "IREAD_L", "IREAD_R", "IWRITE", "IRD_AVG"], "public_names": ["BCR", "BCR_L", "BCR_R", "IRD", "IRD_L", "IRD_R", "IWT", "IRD_AVG"], "device_type": "sram", "params": "BL1_PIN=BL1 [fixed]; BL2_PIN=BL2 [fixed]; DELAY_S [open] (s); INTEGRATION [open]; NODE1_PIN=NODE1 [fixed]; NODE2_PIN=NODE2 [fixed]; SUPPLY_COMP=1E-1 [fixed] (A); VBL [open] (V); VDD [open] (V); VDD_PIN=VDD [fixed]; VSS_PIN=VSS [fixed]; VSTART [open] (V); VSTEP [open] (V); VSTOP [open] (V); VWL [open] (V); V_NODE_COMP=2 [fixed] (V); WL_PIN=WL [fixed]", "pins": "", "evidence": "release_families_candidate_rows.csv family=snm_sram6t; authoring_registry.json condition_families[snm_sram6t] (output_mapping, field_policy)"}, {"no": 30, "family": "sram_read_current", "algorithm_id": "read_current_sram6t", "source_keys": ["IREAD"], "public_names": ["IREAD"], "device_type": "sram", "params": "BL_PIN=BL [fixed]; DELAY_S [open] (s); GATE_OFFSET [open] (V); PD_PIN=PD [fixed]; PG_PIN=PG [fixed]; PW_PIN=PW [fixed]; VREF1 [open] (V); VREF2 [open] (V); VSS_PIN=VSS [fixed]", "pins": "", "evidence": "release_families_candidate_rows.csv family=sram_read_current; authoring_registry.json condition_families[sram_read_current] (output_mapping, field_policy)"}, {"no": 31, "family": "sram_standby_current", "algorithm_id": "dc_state_sequence_pin_table", "source_keys": ["MEAS1_VALUE01", "MEAS1_VALUE02", "MEAS1_VALUE03", "MEAS1_VALUE04", "MEAS1_VALUE05", "MEAS1_VALUE06", "MEAS1_VALUE07"], "public_names": ["IDD", "ISS", "IBL", "IWL", "INW", "IPW", "IRBL"], "device_type": "sram", "params": "DELAY_S [open] (s); FORCE_COMP=1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 [fixed]; INTEGRATION [open]; MEAS1_AFTER_STATE [open]; MEAS2_AFTER_STATE [open]; MEAS_RANGE=0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 [fixed]; MODE=FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI [fixed]; SFV01 [open]; SFV02 [open]; SFV03 [open]; SFV04 [open]; SFV05 [open]; SFV06 [open]; STATE_COUNT [open]", "pins": "PIN01=PIN1, PIN02=PIN2, PIN03=PIN3, PIN04=PIN4, PIN05=PIN5, PIN06=PIN6, PIN07=PIN7, PIN08=PIN8, PIN09=PIN9, PIN10=PIN10, PIN11=PIN11, PIN12=PIN12, PIN13=PIN13, PIN14=PIN14, PIN15=PIN15, PIN16=PIN16", "evidence": "release_families_candidate_rows.csv family=sram_standby_current; authoring_registry.json condition_families[sram_standby_current] (output_mapping, field_policy)"}, {"no": 32, "family": "sram_tpw_standby", "algorithm_id": "dc_state_sequence_pin_table", "source_keys": ["MEAS1_VALUE01", "MEAS1_VALUE02", "MEAS1_VALUE03", "MEAS1_VALUE04", "MEAS1_VALUE05", "MEAS1_VALUE06", "MEAS1_VALUE07", "MEAS2_VALUE01", "MEAS2_VALUE02", "MEAS2_VALUE03", "MEAS2_VALUE04", "MEAS2_VALUE05", "MEAS2_VALUE06", "MEAS2_VALUE07"], "public_names": ["IDD_H", "ISS_H", "IBLT_H", "IBLC_H", "IWL_H", "IPW_H", "IRBL_H", "IDD_L", "ISS_L", "IBLT_L", "IBLC_L", "IWL_L", "IPW_L", "IRBL_L"], "device_type": "sram", "params": "DELAY_S [open] (s); FORCE_COMP=4E-2 4E-2 4E-2 4E-2 4E-2 4E-2 4E-2 4E-2 4E-2 4E-2 4E-2 4E-2 4E-2 4E-2 4E-2 4E-2 [fixed]; INTEGRATION [open]; MEAS1_AFTER_STATE [open]; MEAS2_AFTER_STATE [open]; MEAS_RANGE=1E-6 1E-6 1E-6 1E-6 1E-6 1E-6 1E-6 1E-6 1E-6 1E-6 1E-6 1E-6 1E-6 1E-6 1E-6 1E-6 [fixed]; MODE=FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI [fixed]; SFV01 [open]; SFV02 [open]; SFV03 [open]; SFV04 [open]; SFV05 [open]; SFV06 [open]; STATE_COUNT [open]", "pins": "PIN01=PIN1, PIN02=PIN2, PIN03=PIN3, PIN04=PIN4, PIN05=PIN5, PIN06=PIN6, PIN07=PIN7, PIN08=PIN8, PIN09=PIN9, PIN10=PIN10, PIN11=PIN11, PIN12=PIN12, PIN13=PIN13, PIN14=PIN14, PIN15=PIN15, PIN16=PIN16", "evidence": "release_families_candidate_rows.csv family=sram_tpw_standby; authoring_registry.json condition_families[sram_tpw_standby] (output_mapping, field_policy)"}, {"no": 33, "family": "sram_tpw_standby_raw", "algorithm_id": "dc_state_sequence_pin_table", "source_keys": ["MEAS1_VALUE01", "MEAS1_VALUE02", "MEAS1_VALUE03", "MEAS1_VALUE04", "MEAS1_VALUE05", "MEAS1_VALUE06", "MEAS1_VALUE07", "MEAS2_VALUE01", "MEAS2_VALUE02", "MEAS2_VALUE03", "MEAS2_VALUE04", "MEAS2_VALUE05", "MEAS2_VALUE06", "MEAS2_VALUE07"], "public_names": ["IDD_H", "ISS_H", "IBLT_H", "IBLC_H", "IWL_H", "IPW_H", "IRBL_H", "IDD_L", "ISS_L", "IBLT_L", "IBLC_L", "IWL_L", "IPW_L", "IRBL_L"], "device_type": "sram", "params": "DELAY_S [open] (s); FORCE_COMP=1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 1E-1 [fixed]; INTEGRATION [open]; MEAS1_AFTER_STATE [open]; MEAS2_AFTER_STATE [open]; MEAS_RANGE=0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 [fixed]; MODE=FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI FVMI [fixed]; SFV01 [open]; SFV02 [open]; SFV03 [open]; SFV04 [open]; SFV05 [open]; SFV06 [open]; STATE_COUNT [open]", "pins": "PIN01=PIN1, PIN02=PIN2, PIN03=PIN3, PIN04=PIN4, PIN05=PIN5, PIN06=PIN6, PIN07=PIN7, PIN08=PIN8, PIN09=PIN9, PIN10=PIN10, PIN11=PIN11, PIN12=PIN12, PIN13=PIN13, PIN14=PIN14, PIN15=PIN15, PIN16=PIN16", "evidence": "release_families_candidate_rows.csv family=sram_tpw_standby_raw; authoring_registry.json condition_families[sram_tpw_standby_raw] (output_mapping, field_policy)"}, {"no": 34, "family": "stress_ramp_2term", "algorithm_id": "stress_ramp_2term", "source_keys": ["VRAMP_I0", "VRAMP_IF", "VRAMP_V1", "VRAMP_V2", "VRAMP_V3", "VRAMP_I1", "VRAMP_I2", "VRAMP_I3", "VRAMP_LK1", "VRAMP_LK2", "VRAMP_LK3"], "public_names": ["VRAMP_I0", "VRAMP_IF", "VRAMP_V1", "VRAMP_V2", "VRAMP_V3", "VRAMP_I1", "VRAMP_I2", "VRAMP_I3", "VRAMP_LK1", "VRAMP_LK2", "VRAMP_LK3"], "device_type": "generic", "params": "BASE_PIN=PIN2 [fixed]; BASE_W_S [open] (s); FAILURE_CURRENT [open] (A); GUARD_PIN=PIN3 [fixed]; INTEGRATION [open]; I_COMP [open] (A); RAMP_PIN=PIN1 [fixed]; STRESS_W_S [open] (s); VOPER [open] (V); VSTART [open] (V); VSTEP [open] (V); VSTOP [open] (V)", "pins": "", "evidence": "release_families_candidate_rows.csv family=stress_ramp_2term; authoring_registry.json condition_families[stress_ramp_2term] (output_mapping, field_policy)"}, {"no": 35, "family": "switching_cap_6pad", "algorithm_id": "switching_cap_two_pad", "source_keys": ["IM1", "IM2"], "public_names": ["IM1", "IM2"], "device_type": "logic", "params": "AUX1_PIN=PIN5 [fixed]; AUX2_PIN=PIN6 [fixed]; CLK1_EDGE [open] (s); CLK1_PIN=PIN2 [fixed]; CLK1_VPP=0.75 [fixed] (V); CLK1_WIDTH [open] (s); CLK2_DELAY [open] (s); CLK2_EDGE [open] (s); CLK2_PIN=PIN3 [fixed]; CLK2_VPP=0.75 [fixed] (V); CLK2_WIDTH [open] (s); DELAY_S [open] (s); FREQ [open] (Hz); INTEGRATION [open]; I_AUX1_COMP=4E-2 [fixed] (A); I_MEAS_COMP=4E-2 [fixed] (A); MEAS_PIN=PIN1 [fixed]; REF_PIN=PIN4 [fixed]; V_AUX1 [open] (V); V_AUX2 [open] (V); V_MEAS_SUP [open] (V)", "pins": "", "evidence": "release_families_candidate_rows.csv family=switching_cap_6pad; authoring_registry.json condition_families[switching_cap_6pad] (output_mapping, field_policy)"}, {"no": 36, "family": "switching_cap_multi_node", "algorithm_id": "switching_cap_multi_node", "source_keys": ["I_PHASE1", "I_PHASE2", "CBCAP"], "public_names": ["IM1", "IM2", "CBCAP"], "device_type": "logic", "params": "CLK1_PIN=PIN3 [fixed]; CLK2_PIN=PIN4 [fixed]; DELAY_S [open] (s); FREQ1 [open] (Hz); FREQ2 [open] (Hz); INTEGRATION [open]; I_MEAS_COMP=1E-1 [fixed] (A); I_REF_COMP=1E-1 [fixed] (A); MEAS_PIN=PIN1 [fixed]; P1_CLK1_WIDTH=0 [fixed] (s); P1_CLK2_WIDTH=0 [fixed] (s); P2_CLK1_WIDTH=0 [fixed] (s); P2_CLK2_WIDTH=0 [fixed] (s); PULSE_AMP [open] (V); REF_PIN=PIN2 [fixed]; V_MEAS_SUP [open] (V); V_REF [open] (V)", "pins": "", "evidence": "release_families_candidate_rows.csv family=switching_cap_multi_node; authoring_registry.json condition_families[switching_cap_multi_node] (output_mapping, field_policy)"}, {"no": 37, "family": "write_margin_sram6t", "algorithm_id": "write_margin_sram6t", "source_keys": ["QWM", "QWM_L_VBL", "QWM_R_VBL", "BWM", "BWM_L_VBL", "BWM_R_VBL"], "public_names": ["QWM", "QWM_L_VBL", "QWM_R_VBL", "BWM", "BWM_L_VBL", "BWM_R_VBL"], "device_type": "sram", "params": "BL1_PIN=BL1 [fixed]; BL2_PIN=BL2 [fixed]; DELAY_S [open] (s); INTEGRATION [open]; NODE1_PIN=NODE1 [fixed]; NODE2_PIN=NODE2 [fixed]; SUPPLY_COMP=2E-2 [fixed] (A); VDD [open] (V); VDD_PIN=VDD [fixed]; VSS_PIN=VSS [fixed]; VSTART [open] (V); VSTART_OFFSET [open] (V); VSTART_SCALE [open]; VSTEP [open] (V); VSTOP [open] (V); VSTOP_OFFSET [open] (V); VSTOP_SCALE [open]; VWL [open] (V); V_NODE_COMP=1E-1 [fixed] (V); WL_PIN=WL [fixed]", "pins": "", "evidence": "release_families_candidate_rows.csv family=write_margin_sram6t; authoring_registry.json condition_families[write_margin_sram6t] (output_mapping, field_policy)"}], "legacy": [{"condition_id": "IOFF1.XVM", "legacy_algorithm_id": "P9K_M_ALLpins_mi_var1", "outputs": ["P1_meas=Multi_OUTPUT1", "P2_meas=Multi_OUTPUT2", "P3_meas=Multi_OUTPUT3", "P4_meas=Multi_OUTPUT4", "P5_meas=Multi_OUTPUT5", "P6_meas=Multi_OUTPUT6", "P7_meas=Multi_OUTPUT7", "P8_meas=Multi_OUTPUT8"], "source_keys": ["Multi_OUTPUT1", "Multi_OUTPUT2", "Multi_OUTPUT3", "Multi_OUTPUT4", "Multi_OUTPUT5", "Multi_OUTPUT6", "Multi_OUTPUT7", "Multi_OUTPUT8"], "evidence": "cortex conf/testplan/condition_catalog.json conditions[condition_id=IOFF1.XVM]; algorithm_manifest.json algorithms[P9K_M_ALLpins_mi_var1].outputs; NOTES.md §5"}, {"condition_id": "RS4T2.XVM", "legacy_algorithm_id": "P9K_M_4irs1", "outputs": ["R=Multi_OUTPUT1"], "source_keys": ["Multi_OUTPUT1"], "evidence": "cortex conf/testplan/condition_catalog.json conditions[condition_id=RS4T2.XVM]; algorithm_manifest.json algorithms[P9K_M_4irs1].outputs; NOTES.md §5"}], "chain": [["bti_shift_regression_fet8", "bti_shift_regression_fet8", "vrs_bti1", "@N.VRS_BTI`, `@P.VRS_BTI", "🔍 stress recipe decision-review", 2, "N.VRS_BTI, P.VRS_BTI", "bti_shift_regression_fet8__VAR"], ["calculation_expression", "calculation_expression", "calc", "@CPT", "✅ CE-2·3", 32, "CPT", "calculation_expression__VAR"], ["capacitance_2term", "capacitance_2term", "spcv1_PCMU`, `spcv1_SCMU", "@CAP1`, `@CAP2", "✓ MATCHES", 25, "CAP2.XMV, CAP1.XMV, CAP2.XVM", "capacitance_2term__VAR"], ["dc_parametric_pin_table", "bjt_vbe", "Vbe_5P", "@PNP3_X", "—", 23, "PNP3_X", "bjt_vbe__VAR"], ["dc_parametric_pin_table", "fet_current", "ALLpins_mi_var1", "@IOFF1`, `@ION1", "—", 45, "IOFF1.XV, ION1.XV", "fet_current__VAR"], ["dc_parametric_pin_table", "fet_current_medium", "ALLpins_mi_var1`¹", "@IOFF1.XVM`²", "—", 0, "", ""], ["dc_parametric_pin_table", "logic_inv_chain_hold", "mpiv1_rev1` (+`var2`~`var8`)¹", "@INV_chains_HOL_*", "—", 42, "INV_chains_HOL_001A, INV_chains_HOL_001B, INV_chains_HOL_001C, INV_chains_HOL_000A, INV_chains_HOL_000B, INV_chains_HOL_000C", "logic_inv_chain_hold__VAR"], ["dc_parametric_pin_table", "pin_leakage", "4fvmi1_perpin_force", "@LEAK1.XVL", "—", 64, "LEAK1.XVL", "pin_leakage__VAR"], ["dc_parametric_pin_table", "pin_leakage_medium", "4fvmi1_perpin_force`¹", "@LEAK1.XVM", "—", 6, "LEAK1.XVM", "pin_leakage_medium__VAR"], ["dc_parametric_pin_table", "power_gate_standby", "4fvmi1_perpin_force", "@Istby_PG", "—", 3, "Istby_PG.XV", "power_gate_standby__VAR"], ["dc_parametric_pin_table", "probe_leakage", "4fvmi1_perpin_force", "@PCHKLKG", "—", 1, "PCHKLKG.XVM", "probe_leakage__VAR"], ["dc_parametric_pin_table", "sram_read_current", "mpiv1", "@IRD_OV`, `@IRD_UD", "—", 8, "IRD_OV.N0p75, IRD_UD.N0p75", "sram_read_current__VAR"], ["dc_state_sequence_pin_table", "sram_standby_current", "istby1_rev2_2`, `istby1_rev3", "@ISTBY1`, `@ISTBY2", "—", 23, "ISTBY2.XV, ISTBY1.XV", "sram_standby_current__VAR"], ["dc_state_sequence_pin_table", "sram_tpw_standby", "Istby_TPW", "@ISTBYTPW.N0p75", "✅ DS-1", 1, "ISTBYTPW.N0p75", "sram_tpw_standby__VAR"], ["dc_state_sequence_pin_table", "sram_tpw_standby_raw", "Istby_TPW`¹", "@ISTBYTPW.N0p72", "✅ DS-1", 1, "ISTBYTPW.N0p72", "sram_tpw_standby_raw__VAR"], ["frequency_ring_oscillator", "frequency_ring_oscillator", "ro_freq5", "@RO1", "✅ Family 4", 13, "RO1.XV", "frequency_ring_oscillator__VAR"], ["iv_multi_bias_fet4", "fet_rodlin_5pt", "Rodlin_3_4_var5_cnd1`/`cnd2", "@IODL1", "✅ `RODLIN4/5/8`·`RODSAT4` calc", 80, "IODL1.Nm0p8, IODL1.Pm0p8", "fet_rodlin_5pt__VAR"], ["iv_multi_bias_fet8", "fet_effective_current", "Ieff", "@IEFF1", "✅ Family 2", 6, "IEFF1.XV", "fet_effective_current__VAR"], ["iv_multi_bias_fet8", "fet_gate_leakage", "IgInv", "@IGINV1", "⚠️ body 미복원 🔍", 12, "IGINV1.XV", "fet_gate_leakage__VAR"], ["iv_multi_bias_fet8", "fet_iod_linear", "Rodlin_3_4", "@IODL1A", "✅ 3-point Vtlin / VD=0.05", 105, "IODL1A.NXV, IODL1A.PXV", "fet_iod_linear__VAR"], ["iv_multi_bias_fet8", "fet_iod_saturation", "ccp1_od", "@IOD` cols 4–6", "✅ 3-point Vtsat / VD=0.70", 231, "IOD.NXV, IOD.PXV", "fet_iod_saturation__VAR"], ["iv_multi_bias_fet8", "fet_subthreshold_slope", "Ssat_ir2`, `Vtoff`, `Vtoff_prime", "@SS1", "✅ Family 2", 379, "SS1.N0p7, SS1.P0p7, SS1.N0p75, SS1.P0p75", "fet_subthreshold_slope__VAR"], ["latchup_supply_io", "latchup_supply_io", "latchup3", "@LUP5`, `@LUP6_OV", "✅", 2, "LUP5.TEST, LUP6_OV", "latchup_supply_io__VAR"], ["ramp_capture_2term", "ramp_capture_2term", "vramp1_rev1_dump`, `vramp1_dump", "@STAIRVBD1`/`4N`/`5N", "✅ 재작성", 4, "STAIRVBD1.N1p8HY, STAIRVBD5N.N1p0, STAIRVBD4N.N1p0", "ramp_capture_2term__VAR"], ["resistance_pin_table", "breakdown_voltage", "ipv1_perpin_force", "@BVSP1", "—", 3, "BVSP1.XA", "breakdown_voltage__VAR"], ["resistance_pin_table", "probe_resistance", "4fvmi1_res", "@PCHKRES", "—", 1, "PCHKRES.XVM", "probe_resistance__VAR"], ["resistance_pin_table", "resistance_2term", "2r2`, `4fvmi1_res2", "@RS2T1`/`2`/`3", "—", 20, "RS2T2.XV, RS2T3.XV, RS2T1.XV", "resistance_2term__VAR"], ["resistance_pin_table", "resistance_4term` (RS4T)", "4irs1` (+DVM `4irs3_DVM_rev1`³)", "@RS4T2", "✅ Family 3 (DVM)", 0, "", ""], ["snm_sram6t", "snm_sram6t", "2node_snm2", "@SNM1", "🔍 본산식 미복원", 9, "SNM1.XV", "snm_sram6t__VAR"], ["stress_ramp_2term", "stress_ramp_2term", "vrdb1_rev2_dump", "@SILCVBD1", "✅ 재작성", 2, "SILCVBD1.N0p7, SILCVBD1.P0p7", "stress_ramp_2term__VAR"], ["sweep_trace_pin_table", "fet_sweep_iv", "Iswplt", "@IVCURVE1", "⚠️ recipe mode 🔍", 4, "IVCURVE1.XVS", "fet_sweep_iv__VAR"], ["sweep_trace_pin_table", "latchup_sweep_trace", "latchup_plt", "@LUPCURVE", "⚠️", 1, "LUPCURVE.XVS", "latchup_sweep_trace__VAR"], ["switching_cap_multi_node", "switching_cap_multi_node", "cbcm1", "@CBCM1", "✅", 1, "CBCM1.XV", "switching_cap_multi_node__VAR"], ["switching_cap_two_pad", "switching_cap_6pad", "cbcm2abs", "@CBCM_6PAD`/`@CBCM_VDDA0", "✓ MATCHES", 4, "CBCM_6PAD_1M, CBCM_VDDA0_1M, CBCM_6PAD_600K, CBCM_VDDA0_600K", "switching_cap_6pad__VAR"], ["threshold_search_fet8", "fet_threshold_vt", "bsvt1_sat_lin", "@VTS1SM", "⚠️ Itgt·pin RESOLVED / DIBL·flag 🔍", 14, "VTS1SM.X100N, VTS1SM.X10N, VTS1SM.PX100N, VTS1SM.PX10N", "fet_threshold_vt__VAR"], ["threshold_search_fet8", "bti_threshold_sense", "bsvt1_sat_lin", "@BTI1", "⚠️", 2, "BTI1.XV", "bti_threshold_sense__VAR"], ["write_margin_sram6t", "write_margin_sram6t", "sram_qwrm1", "@WRM1`/`3`/`4", "✅", 12, "WRM1.XV, WRM4.N0p75, WRM3.N0p75", "write_margin_sram6t__VAR"]], "types": [{"type": "FET", "pin_order": "DRAIN,GATE,SOURCE,BULK", "optional_pins": "", "pin_keys": "DRAIN_PIN,GATE_PIN,SOURCE_PIN,BULK_PIN", "default_items": "IOFF,VT,SS,IDLIN,IDSAT", "subtypes": "IO", "polarity": "N/P", "memo": "9항목이 모두 같은 4핀 → 한 DUT [F]. default_items는 golden 5개; ION/IGINV/IEFF/RODLIN_5PT는 default에 없음 → 넣을지 확인 필요. pin_keys는 정훈님 10:55 결정으로 DRAIN_PIN.. 통일 (dc_parametric_pin_table family는 registry 키가 PIN01..이라 실제 연결 확인 필요) [E].", "_conf": {"type": "F", "pin_order": "U", "optional_pins": "F", "pin_keys": "U", "default_items": "F", "subtypes": "F", "polarity": "F"}}, {"type": "RES_2T", "pin_order": "P1,P2", "optional_pins": "", "pin_keys": "PIN01,PIN02", "default_items": "RS2T", "subtypes": "", "polarity": "", "memo": "golden과 이름 다름 (golden: RES_2W/R_2W), golden 갱신 필요.", "_conf": {"type": "U", "pin_order": "F", "optional_pins": "F", "pin_keys": "F", "default_items": "U", "subtypes": "F", "polarity": "F"}}, {"type": "RES_4T", "pin_order": "F1,F2,S1,S2", "optional_pins": "", "pin_keys": "PIN01,PIN02,PIN03,PIN04", "default_items": "RS4T", "subtypes": "", "polarity": "", "memo": "golden과 이름 다름 (golden: RES_4W/R_4W), golden 갱신 필요.", "_conf": {"type": "U", "pin_order": "F", "optional_pins": "F", "pin_keys": "F", "default_items": "U", "subtypes": "F", "polarity": "F"}}, {"type": "BTI", "pin_order": "DRAIN,GATE,SOURCE,BULK", "optional_pins": "", "pin_keys": "DRAIN_PIN,GATE_PIN,SOURCE_PIN,BULK_PIN", "default_items": "BTI_VSENSE", "subtypes": "", "polarity": "N/P", "memo": "정훈님 결정으로 FET에서 분리 유지 (핀은 FET와 같음). polarity는 FET 값을 가져온 추정 [E].", "_conf": {"type": "U", "pin_order": "U", "optional_pins": "F", "pin_keys": "F", "default_items": "E", "subtypes": "E", "polarity": "E"}}, {"type": "CAP", "pin_order": "CMU_HIGH,CMU_LOW,CMU_GUARD", "optional_pins": "", "pin_keys": "CMU_HIGH_PIN,CMU_LOW_PIN,CMU_GUARD_PIN", "default_items": "CAP", "subtypes": "", "polarity": "", "memo": "CMU 핀 3개 [F]. type 이름 CAP는 정훈님 수정.", "_conf": {"type": "U", "pin_order": "F", "optional_pins": "F", "pin_keys": "F", "default_items": "E", "subtypes": "E", "polarity": "F"}}, {"type": "BJT", "pin_order": "", "optional_pins": "", "pin_keys": "PIN01,PIN02,PIN03,PIN04", "default_items": "VBE", "subtypes": "PNP", "polarity": "", "memo": "핀 역할이 자료에 없음 → 확인 필요. bias PNP3_X FORCE_VALUE 4개 값으로 4핀 추정 [E].", "_conf": {"type": "F", "pin_order": "N", "optional_pins": "F", "pin_keys": "E", "default_items": "E", "subtypes": "E", "polarity": "F"}}, {"type": "LEAK", "pin_order": "P1,P2,P3,P4,P5", "optional_pins": "", "pin_keys": "PIN01,PIN02,PIN03,PIN04,PIN05", "default_items": "PIN_LEAK", "subtypes": "", "polarity": "", "memo": "PCHK와 따로 둠 (정훈님 11:12). 5핀 P1~P5 [F: 9A_user_provided_blocks.bias:L3-7].", "_conf": {"type": "U", "pin_order": "E", "optional_pins": "F", "pin_keys": "F", "default_items": "E", "subtypes": "E", "polarity": "F"}}, {"type": "PCHK", "pin_order": "P1,P2,P3,P4", "optional_pins": "", "pin_keys": "PIN01,PIN02,PIN03,PIN04", "default_items": "PCHK_LKG,PCHK_RES", "subtypes": "", "polarity": "", "memo": "LEAK과 따로 둠 (정훈님 11:12). 핀 4개는 출력 4개로 추정 [E].", "_conf": {"type": "U", "pin_order": "E", "optional_pins": "F", "pin_keys": "E", "default_items": "E", "subtypes": "E", "polarity": "F"}}, {"type": "BDV", "pin_order": "", "optional_pins": "", "pin_keys": "", "default_items": "BV", "subtypes": "", "polarity": "", "memo": "핀 정보 없음 → 확인 필요. VRAMP와 합칠지 미결정 → 따로 둠.", "_conf": {"type": "U", "pin_order": "N", "optional_pins": "F", "pin_keys": "N", "default_items": "E", "subtypes": "E", "polarity": "F"}}, {"type": "VRAMP", "pin_order": "RAMP,BASE", "optional_pins": "GUARD", "pin_keys": "RAMP_PIN,BASE_PIN", "default_items": "STAIRVBD,SILCVBD", "subtypes": "", "polarity": "", "memo": "STAIRVBD 2핀, SILCVBD 3핀: 공통 핀 위치(PIN1,PIN2) 동일, GUARD(PIN3)만 추가 → 한 DUT, GUARD는 optional_pins [F]. BDV와 합칠지 미결정. SILCVBD bias에 N0p7/P0p7가 있어 polarity 필요 여부 확인.", "_conf": {"type": "U", "pin_order": "F", "optional_pins": "F", "pin_keys": "F", "default_items": "E", "subtypes": "E", "polarity": "F"}}, {"type": "LATCHUP", "pin_order": "IO,SUPPLY1,SUPPLY2,SUPPLY3", "optional_pins": "", "pin_keys": "IO_PIN,SUPPLY1_PIN,SUPPLY2_PIN,SUPPLY3_PIN", "default_items": "LUP", "subtypes": "", "polarity": "", "memo": "IO + 공급 3핀 [F].", "_conf": {"type": "E", "pin_order": "F", "optional_pins": "F", "pin_keys": "F", "default_items": "E", "subtypes": "E", "polarity": "F"}}, {"type": "SRAM_NODE", "pin_order": "BL1,BL2,NODE1,NODE2,VDD,VSS,WL", "optional_pins": "", "pin_keys": "BL1_PIN,BL2_PIN,NODE1_PIN,NODE2_PIN,VDD_PIN,VSS_PIN,WL_PIN", "default_items": "SNM,WRM", "subtypes": "", "polarity": "", "memo": "SNM, WRM은 같은 7핀 [F]. 핀 구성이 READ/STBY와 달라 DUT 분리 (정훈님 11:12).", "_conf": {"type": "E", "pin_order": "F", "optional_pins": "F", "pin_keys": "F", "default_items": "E", "subtypes": "E", "polarity": "F"}}, {"type": "SRAM_READ", "pin_order": "BL,PD,PG,PW,VSS", "optional_pins": "", "pin_keys": "BL_PIN,PD_PIN,PG_PIN,PW_PIN,VSS_PIN", "default_items": "IREAD", "subtypes": "", "polarity": "", "memo": "5핀 BL,PD,PG,PW,VSS [F]. 핀 구성이 달라 DUT 분리. type 이름은 SRAM_NODE/STBY와 맞춘 새 이름.", "_conf": {"type": "E", "pin_order": "F", "optional_pins": "F", "pin_keys": "F", "default_items": "E", "subtypes": "E", "polarity": "F"}}, {"type": "SRAM_STBY", "pin_order": "VDD,VSS,BLT,BLC,WL,PW,RBL", "optional_pins": "", "pin_keys": "PIN01,PIN02,PIN03,PIN04,PIN05,PIN06,PIN07", "default_items": "ISTBY,ISTBY_TPW", "subtypes": "", "polarity": "", "memo": "7핀. TPW는 블록 주석으로 확정 [F], ISTBY 쪽은 같은 구조로 추정 [E]. RBL이 있어 6T가 아닐 수 있어 이름에 6T를 쓰지 않음.", "_conf": {"type": "E", "pin_order": "E", "optional_pins": "F", "pin_keys": "E", "default_items": "E", "subtypes": "E", "polarity": "F"}}, {"type": "POWER_GATE", "pin_order": "VDD,VSS,PW,NW", "optional_pins": "", "pin_keys": "PIN01,PIN02,PIN03,PIN04", "default_items": "ISTBY_PG", "subtypes": "", "polarity": "", "memo": "4핀 (VDD,VSS,PW,NW 추정 [E]). SRAM_STBY는 7핀이라 DUT 분리. 정훈님 이전 의견(SRAM ISTBY와 같은 성격)과 충돌하므로 합칠지 확인 필요. 대안 이름 SRAM_PG.", "_conf": {"type": "E", "pin_order": "E", "optional_pins": "F", "pin_keys": "E", "default_items": "E", "subtypes": "E", "polarity": "F"}}, {"type": "CBCM", "pin_order": "MEAS,REF,CLK1,CLK2", "optional_pins": "", "pin_keys": "MEAS_PIN,REF_PIN,CLK1_PIN,CLK2_PIN", "default_items": "CBCM", "subtypes": "", "polarity": "", "memo": "4패드. 6패드와 같은 이름 핀의 PIN 위치가 달라 다른 DUT.", "_conf": {"type": "U", "pin_order": "F", "optional_pins": "F", "pin_keys": "F", "default_items": "E", "subtypes": "E", "polarity": "F"}}, {"type": "CBCM_6PAD", "pin_order": "MEAS,CLK1,CLK2,REF,AUX1,AUX2", "optional_pins": "", "pin_keys": "MEAS_PIN,CLK1_PIN,CLK2_PIN,REF_PIN,AUX1_PIN,AUX2_PIN", "default_items": "CBCM_6PAD", "subtypes": "", "polarity": "", "memo": "6패드. CBCM(4패드)과 핀 위치가 달라 분리.", "_conf": {"type": "E", "pin_order": "F", "optional_pins": "F", "pin_keys": "F", "default_items": "E", "subtypes": "E", "polarity": "F"}}, {"type": "ROSC", "pin_order": "VDD,EN,OSC_OUT,SUP_A,SUP_B", "optional_pins": "", "pin_keys": "VDD_PIN,EN_PIN,OSC_OUT_PIN,SUP_A_PIN,SUP_B_PIN", "default_items": "FREQ", "subtypes": "", "polarity": "", "memo": "핀 5개 [F].", "_conf": {"type": "U", "pin_order": "F", "optional_pins": "F", "pin_keys": "F", "default_items": "E", "subtypes": "E", "polarity": "F"}}, {"type": "INV_CHAIN", "pin_order": "", "optional_pins": "", "pin_keys": "PIN01,PIN02,PIN03,PIN04", "default_items": "HOLD", "subtypes": "", "polarity": "", "memo": "활성 핀 4개 [F], 역할 모름 → 확인 필요. LEAK(5핀)과 핀 수가 달라 분리.", "_conf": {"type": "E", "pin_order": "N", "optional_pins": "F", "pin_keys": "E", "default_items": "E", "subtypes": "E", "polarity": "F"}}], "items": [{"type": "FET", "item": "IOFF", "alias": "IOFF1.XV", "item_pins": "DRAIN,GATE,SOURCE,BULK", "pin_keys": "PIN01,PIN02,PIN03,PIN04", "family": "fet_current", "required_specs": "polarity,vdd,width,length,num", "optional_specs": "i_force", "spec_template": "polarity=N; vdd=0.8; width=1.0; length=0.1; num=1", "spec_units": "vdd: V, width/length: um", "output_mapping": "IDOFF=MEAS_VALUE01, IGOFF=MEAS_VALUE02, ISOFF=MEAS_VALUE03, IBOFF=MEAS_VALUE04", "params": "PACK | FORCE_VALUE | vd,vg,vs,vb\nvd | device | REAL | vdd * sign\nvg | device | REAL | 0\nvs | device | REAL | 0\nvb | device | REAL | 0\nMODE | test | STRING | FVMI,FVMI,FVMI,FVMI\nFORCE_COMP | test | STRING | 1E-1,1E-1,1E-1,1E-1\nMEAS_RANGE | test | STRING | 1E-6,1E-6,1E-6,1E-6\nINTEGRATION | test | STRING | SHORT,SHORT,SHORT,SHORT\nINSTRUMENT | test | STRING | PSMU,PSMU,PSMU,PSMU\nDELAY_S | test | REAL | 0.001", "memo": "정훈님 질문(default_items): \"IOFF,VT,SS,IDLIN,IDSAT 여기에 이건 왜있는거지?\"\n답: default_items는 golden에서 type마다 정한 \"기본으로 측정할 항목 목록\"이라 FET 행마다 같은 값이 반복됨 (golden type_catalog.json:types.FET.default_items). 새로 넣은 FET 항목은 아직 들어 있지 않음.\n정훈님 질문(subtypes): \"IO 이건왜 IO지?\"\n답: IO는 golden FET의 subtype 이름 (golden type_catalog.json:types.FET.subtypes.IO). N/P 구분은 subtype이 아니라 required_specs의 polarity.", "_conf": {"type": "F", "item": "F", "alias": "F", "item_pins": "U", "family": "F", "required_specs": "F", "optional_specs": "F", "spec_template": "F", "spec_units": "F", "output_mapping": "F", "pin_keys": "F", "params": "F"}, "_gold": true}, {"type": "FET", "item": "VT", "alias": "VTS1SM.*", "item_pins": "DRAIN,GATE,SOURCE,BULK", "pin_keys": "DRAIN_PIN,GATE_PIN,SOURCE_PIN,BULK_PIN", "family": "fet_threshold_vt", "required_specs": "polarity,vdd,width,length,num", "optional_specs": "i_force", "spec_template": "polarity=N; vdd=0.8; width=1.0; length=0.1; num=1", "spec_units": "vdd: V, width/length: um", "output_mapping": "VTLIN=VT_LIN, VTSAT=VT_SAT", "params": "VD_LIN | device | REAL | 0.05 * sign\nVD_SAT | device | REAL | vdd * sign\nVG_START | device | REAL | 0\nVG_STOP | device | REAL | vdd * sign\nI_TARGET | device | REAL | 1e-7 * w / l\nW | device | REAL | w\nL | device | REAL | l\nNum | device | INTEGER | nf\nSEARCH_MODE | device | STRING | BOTH\nID_COMP | test | REAL | 0.001\nIG_COMP | test | REAL | 0.001\nDELAY_S | test | REAL | 0.001\nINTEGRATION | test | STRING | SHORT", "memo": "", "_conf": {"type": "F", "item": "F", "alias": "F", "item_pins": "U", "family": "F", "required_specs": "F", "optional_specs": "F", "spec_template": "F", "spec_units": "F", "output_mapping": "F", "pin_keys": "F", "params": "F"}, "_gold": true}, {"type": "FET", "item": "SS", "alias": "SS1.*", "item_pins": "DRAIN,GATE,SOURCE,BULK", "pin_keys": "DRAIN_PIN,GATE_PIN,SOURCE_PIN,BULK_PIN", "family": "fet_subthreshold_slope", "required_specs": "polarity,vdd,width,length,num", "optional_specs": "i_force", "spec_template": "polarity=N; vdd=0.8; width=1.0; length=0.1; num=1", "spec_units": "vdd: V, width/length: um", "output_mapping": "IS1=IS_POINT01, IS2=IS_POINT02", "params": "POINT_COUNT | test | INTEGER | 2\nID_COMP | test | REAL | 0.001\nIG_COMP | test | REAL | 0.001\nDELAY_S | test | REAL | 0.001\nINTEGRATION | test | STRING | SHORT\nVD | device | NUM_STRING | 0.05 * sign\nVG | device | NUM_STRING | 0\nVS | device | NUM_STRING | 0\nVB | device | NUM_STRING | 0", "memo": "", "_conf": {"type": "F", "item": "F", "alias": "F", "item_pins": "U", "family": "F", "required_specs": "F", "optional_specs": "F", "spec_template": "F", "spec_units": "F", "output_mapping": "F", "pin_keys": "F", "params": "F"}, "_gold": true}, {"type": "FET", "item": "IDLIN", "alias": "IODL1A.*", "item_pins": "DRAIN,GATE,SOURCE,BULK", "pin_keys": "DRAIN_PIN,GATE_PIN,SOURCE_PIN,BULK_PIN", "family": "fet_iod_linear", "required_specs": "polarity,vdd,width,length,num", "optional_specs": "i_force", "spec_template": "polarity=N; vdd=0.8; width=1.0; length=0.1; num=1", "spec_units": "vdd: V, width/length: um", "output_mapping": "IODLIN1=ID_POINT01, IODLIN2=ID_POINT02, IODLIN3=ID_POINT03", "params": "POINT_COUNT | test | INTEGER | 3\nID_COMP | test | REAL | 0.001\nIG_COMP | test | REAL | 0.001\nDELAY_S | test | REAL | 0.001\nINTEGRATION | test | STRING | SHORT\nVD | device | NUM_STRING | 0.05 * sign\nVG | device | NUM_STRING | vdd * sign\nVS | device | NUM_STRING | 0\nVB | device | NUM_STRING | 0", "memo": "정훈님 질문(측정 항목): \"IDLIN IDLIN과 IDSAT은 하나로 못합치나?\"\n답: 합치기 어려움(추정). family(fet_iod_linear / fet_iod_saturation), bias(IODL1A.* / IOD.*), 출력 CODE(IODLIN1~3 / IODSAT1~3)가 다르고 golden에서도 별도 항목. 같은 것은 algorithm_id iv_multi_bias_fet8와 핀 구성뿐.", "_conf": {"type": "F", "item": "F", "alias": "F", "item_pins": "U", "family": "F", "required_specs": "F", "optional_specs": "F", "spec_template": "F", "spec_units": "F", "output_mapping": "F", "pin_keys": "F", "params": "F"}, "_gold": true}, {"type": "FET", "item": "IDSAT", "alias": "IOD.*", "item_pins": "DRAIN,GATE,SOURCE,BULK", "pin_keys": "DRAIN_PIN,GATE_PIN,SOURCE_PIN,BULK_PIN", "family": "fet_iod_saturation", "required_specs": "polarity,vdd,width,length,num", "optional_specs": "i_force", "spec_template": "polarity=N; vdd=0.8; width=1.0; length=0.1; num=1", "spec_units": "vdd: V, width/length: um", "output_mapping": "IODSAT1=ID_POINT01, IODSAT2=ID_POINT02, IODSAT3=ID_POINT03", "params": "POINT_COUNT | test | INTEGER | 3\nID_COMP | test | REAL | 0.001\nIG_COMP | test | REAL | 0.001\nDELAY_S | test | REAL | 0.001\nINTEGRATION | test | STRING | SHORT\nVD | device | NUM_STRING | vdd * sign\nVG | device | NUM_STRING | vdd * sign\nVS | device | NUM_STRING | 0\nVB | device | NUM_STRING | 0", "memo": "", "_conf": {"type": "F", "item": "F", "alias": "F", "item_pins": "U", "family": "F", "required_specs": "F", "optional_specs": "F", "spec_template": "F", "spec_units": "F", "output_mapping": "F", "pin_keys": "F", "params": "F"}, "_gold": true}, {"type": "FET", "item": "ION", "alias": "ION1.XV", "item_pins": "DRAIN,GATE,SOURCE,BULK", "pin_keys": "DRAIN_PIN,GATE_PIN,SOURCE_PIN,BULK_PIN", "family": "fet_current", "required_specs": "polarity,vdd,width,length,num", "optional_specs": "i_force", "spec_template": "polarity=N; vdd=0.8; width=1.0; length=0.1; num=1", "spec_units": "vdd: V, width/length: um", "output_mapping": "IDON=MEAS_VALUE01, IGON=MEAS_VALUE02, ISON=MEAS_VALUE03, IBON=MEAS_VALUE04", "params": "", "memo": "", "_conf": {"type": "F", "item": "F", "alias": "F", "item_pins": "U", "family": "F", "required_specs": "F", "optional_specs": "F", "spec_template": "F", "spec_units": "F", "output_mapping": "E", "pin_keys": "E", "params": "F"}, "_gold": false}, {"type": "FET", "item": "IGINV", "alias": "IGINV1.XV", "item_pins": "DRAIN,GATE,SOURCE,BULK", "pin_keys": "DRAIN_PIN,GATE_PIN,SOURCE_PIN,BULK_PIN", "family": "fet_gate_leakage", "required_specs": "polarity,vdd,width,length,num", "optional_specs": "i_force", "spec_template": "polarity=N; vdd=0.8; width=1.0; length=0.1; num=1", "spec_units": "vdd: V, width/length: um", "output_mapping": "IGINV=ID_POINT01, IGINV_G=IG_POINT01", "params": "", "memo": "", "_conf": {"type": "F", "item": "F", "alias": "F", "item_pins": "U", "family": "F", "required_specs": "F", "optional_specs": "F", "spec_template": "F", "spec_units": "F", "output_mapping": "F", "pin_keys": "E", "params": "F"}, "_gold": false}, {"type": "FET", "item": "IEFF", "alias": "IEFF1.XV", "item_pins": "DRAIN,GATE,SOURCE,BULK", "pin_keys": "DRAIN_PIN,GATE_PIN,SOURCE_PIN,BULK_PIN", "family": "fet_effective_current", "required_specs": "polarity,vdd,width,length,num", "optional_specs": "i_force", "spec_template": "polarity=N; vdd=0.8; width=1.0; length=0.1; num=1", "spec_units": "vdd: V, width/length: um", "output_mapping": "IHIGH=ID_POINT01, ILOW=ID_POINT02", "params": "", "memo": "", "_conf": {"type": "F", "item": "F", "alias": "F", "item_pins": "U", "family": "F", "required_specs": "F", "optional_specs": "F", "spec_template": "F", "spec_units": "F", "output_mapping": "F", "pin_keys": "E", "params": "F"}, "_gold": false}, {"type": "FET", "item": "RODLIN_5PT", "alias": "IODL1.Nm0p8, IODL1.Pm0p8", "item_pins": "DRAIN,GATE,SOURCE,BULK", "pin_keys": "DRAIN_PIN,GATE_PIN,SOURCE_PIN,BULK_PIN", "family": "fet_rodlin_5pt", "required_specs": "polarity,vdd,width,length,num", "optional_specs": "i_force", "spec_template": "polarity=N; vdd=0.8; width=1.0; length=0.1; num=1", "spec_units": "vdd: V, width/length: um", "output_mapping": "IODLIN2=ID_POINT01, IODLIN4=ID_POINT02, IODLIN5=ID_POINT03, IODLIN8=ID_POINT04, IODSAT4=ID_POINT05", "params": "", "memo": "", "_conf": {"type": "F", "item": "E", "alias": "F", "item_pins": "U", "family": "F", "required_specs": "F", "optional_specs": "F", "spec_template": "F", "spec_units": "F", "output_mapping": "F", "pin_keys": "E", "params": "F"}, "_gold": false}, {"type": "RES_2T", "item": "RS2T", "alias": "RS2T1.XV~RS2T3.XV", "item_pins": "P1,P2", "pin_keys": "PIN01,PIN02", "family": "resistance_2term", "required_specs": "", "optional_specs": "i_force", "spec_template": "(optional)", "spec_units": "", "output_mapping": "RS2T=RESISTANCE01", "params": "FORCE_COMP | device | REAL | 0.0001\nMODE | test | STRING | FIMV\nINSTRUMENT | test | STRING | PSMU\nOFFSET_ENABLE | test | INTEGER | 0\nDELAY_S | test | REAL | 0.001", "memo": "golden과 이름 다름, golden 갱신 필요 (golden: RES_2W / R_2W)", "_conf": {"type": "U", "item": "U", "alias": "F", "item_pins": "F", "family": "F", "required_specs": "F", "optional_specs": "F", "spec_template": "F", "spec_units": "F", "output_mapping": "F", "pin_keys": "F", "params": "F"}, "_gold": true}, {"type": "RES_4T", "item": "RS4T", "alias": "RS4T2.XV", "item_pins": "F1,F2,S1,S2", "pin_keys": "PIN01,PIN02,PIN03,PIN04", "family": "resistance_4term", "required_specs": "", "optional_specs": "i_force", "spec_template": "(optional)", "spec_units": "", "output_mapping": "RS4T=RESISTANCE03", "params": "FORCE_COMP | device | REAL | 0.0001\nMODE | test | STRING | FIMV\nINSTRUMENT | test | STRING | PSMU\nOFFSET_ENABLE | test | INTEGER | 0\nDELAY_S | test | REAL | 0.001\nKELVIN_DIFF | test | INTEGER | 1", "memo": "golden과 이름 다름, golden 갱신 필요 (golden: RES_4W / R_4W)", "_conf": {"type": "U", "item": "U", "alias": "F", "item_pins": "F", "family": "F", "required_specs": "F", "optional_specs": "F", "spec_template": "F", "spec_units": "F", "output_mapping": "F", "pin_keys": "F", "params": "F"}, "_gold": true}, {"type": "BTI", "item": "BTI_VSENSE", "alias": "BTI1.XV", "item_pins": "DRAIN,GATE,SOURCE,BULK", "pin_keys": "DRAIN_PIN,GATE_PIN,SOURCE_PIN,BULK_PIN", "family": "bti_threshold_sense", "required_specs": "polarity,vdd,width,length,num", "optional_specs": "i_force", "spec_template": "polarity=N; vdd=0.8; width=1.0; length=0.1; num=1", "spec_units": "vdd: V, width/length: um", "output_mapping": "VSENSE=VT_SAT", "params": "", "memo": "정훈님 의견(측정 항목): \"BTI_VS 이건 BTI type으로 쪼개는게 나을거 같다.ENSE\"\n처리: 정훈님 10:55/10:56 결정으로 BTI를 별도 type으로 분리, 항목 이름 BTI_VSENSE 복구.", "_conf": {"type": "U", "item": "E", "alias": "F", "item_pins": "U", "family": "F", "required_specs": "E", "optional_specs": "E", "spec_template": "F", "spec_units": "F", "output_mapping": "F", "pin_keys": "E", "params": "F"}, "_gold": false}, {"type": "CAP", "item": "CAP", "alias": "CAP1.XMV, CAP2.XMV, CAP2.XVM", "item_pins": "CMU_HIGH,CMU_LOW,CMU_GUARD", "pin_keys": "CMU_HIGH_PIN,CMU_LOW_PIN,CMU_GUARD_PIN", "family": "capacitance_2term", "required_specs": "", "optional_specs": "freq,instrument,smu_comp,smu_pin,smu_v,vac,vbias", "spec_template": "(optional)", "spec_units": "", "output_mapping": "CAP=CAP", "params": "", "memo": "", "_conf": {"type": "U", "item": "F", "alias": "F", "item_pins": "F", "family": "F", "required_specs": "E", "optional_specs": "E", "spec_template": "E", "spec_units": "E", "output_mapping": "F", "pin_keys": "E", "params": "F"}, "_gold": false}, {"type": "BJT", "item": "VBE", "alias": "PNP3_X", "item_pins": "", "pin_keys": "", "family": "bjt_vbe", "required_specs": "", "optional_specs": "force_value", "spec_template": "(optional)", "spec_units": "", "output_mapping": "VE=MEAS_VALUE02, VB=MEAS_VALUE04", "params": "", "memo": "", "_conf": {"type": "F", "item": "E", "alias": "F", "item_pins": "N", "family": "F", "required_specs": "E", "optional_specs": "E", "spec_template": "E", "spec_units": "E", "output_mapping": "F", "pin_keys": "E", "params": "F"}, "_gold": false}, {"type": "LEAK", "item": "PIN_LEAK", "alias": "LEAK1.XVL (+LEAK1.XVM=pin_leakage_medium)", "item_pins": "P1,P2,P3,P4,P5", "pin_keys": "PIN01,PIN02,PIN03,PIN04,PIN05", "family": "pin_leakage", "required_specs": "", "optional_specs": "force_value", "spec_template": "(optional)", "spec_units": "", "output_mapping": "ILEAK_P1=MEAS_VALUE01, ILEAK_P2=MEAS_VALUE02, ILEAK_P3=MEAS_VALUE03, ILEAK_P4=MEAS_VALUE04, ILEAK_P5=MEAS_VALUE05", "params": "", "memo": "", "_conf": {"type": "U", "item": "E", "alias": "F", "item_pins": "E", "family": "F", "required_specs": "E", "optional_specs": "E", "spec_template": "E", "spec_units": "E", "output_mapping": "F", "pin_keys": "E", "params": "F"}, "_gold": false}, {"type": "PCHK", "item": "PCHK_LKG", "alias": "PCHKLKG.XVM", "item_pins": "P1,P2,P3,P4", "pin_keys": "PIN01,PIN02,PIN03,PIN04", "family": "probe_leakage", "required_specs": "", "optional_specs": "force_value", "spec_template": "(optional)", "spec_units": "", "output_mapping": "PCHKLKG=MEAS_VALUE01, PCHKLKG_P2=MEAS_VALUE02, PCHKLKG_P3=MEAS_VALUE03, PCHKLKG_P4=MEAS_VALUE04", "params": "", "memo": "", "_conf": {"type": "U", "item": "E", "alias": "F", "item_pins": "E", "family": "F", "required_specs": "E", "optional_specs": "E", "spec_template": "E", "spec_units": "E", "output_mapping": "F", "pin_keys": "E", "params": "F"}, "_gold": false}, {"type": "PCHK", "item": "PCHK_RES", "alias": "PCHKRES.XVM", "item_pins": "P1,P2,P3,P4", "pin_keys": "PIN01,PIN02,PIN03,PIN04", "family": "probe_resistance", "required_specs": "", "optional_specs": "force_value", "spec_template": "(optional)", "spec_units": "", "output_mapping": "PCHKRES=RESISTANCE01, PCHKRES_P2=RESISTANCE02, PCHKRES_P3=RESISTANCE03", "params": "", "memo": "", "_conf": {"type": "U", "item": "E", "alias": "F", "item_pins": "E", "family": "F", "required_specs": "E", "optional_specs": "E", "spec_template": "E", "spec_units": "E", "output_mapping": "F", "pin_keys": "E", "params": "F"}, "_gold": false}, {"type": "BDV", "item": "BV", "alias": "BVSP1.XA", "item_pins": "", "pin_keys": "", "family": "breakdown_voltage", "required_specs": "", "optional_specs": "force_value", "spec_template": "(optional)", "spec_units": "", "output_mapping": "BV=MEAS_VALUE01", "params": "", "memo": "", "_conf": {"type": "U", "item": "F", "alias": "F", "item_pins": "N", "family": "F", "required_specs": "E", "optional_specs": "E", "spec_template": "E", "spec_units": "E", "output_mapping": "F", "pin_keys": "E", "params": "F"}, "_gold": false}, {"type": "VRAMP", "item": "STAIRVBD", "alias": "STAIRVBD1.N1p8HY, STAIRVBD4N.N1p0, STAIRVBD5N.N1p0", "item_pins": "RAMP,BASE", "pin_keys": "RAMP_PIN,BASE_PIN", "family": "ramp_capture_2term", "required_specs": "i_comp,vstart,vstep,vstop", "optional_specs": "hard_fail_i,step_delay_s", "spec_template": "", "spec_units": "", "output_mapping": "VRAMP_V=V_FAIL, VRAMP_I=I_FAIL, VRAMP_TYPE=FAIL_TYPE, VRAMP_I0=I_FIRST", "params": "", "memo": "", "_conf": {"type": "U", "item": "F", "alias": "F", "item_pins": "F", "family": "F", "required_specs": "E", "optional_specs": "E", "spec_template": "N", "spec_units": "N", "output_mapping": "F", "pin_keys": "E", "params": "F"}, "_gold": false}, {"type": "VRAMP", "item": "SILCVBD", "alias": "SILCVBD1.N0p7, SILCVBD1.P0p7", "item_pins": "RAMP,BASE,GUARD", "pin_keys": "RAMP_PIN,BASE_PIN,GUARD_PIN", "family": "stress_ramp_2term", "required_specs": "i_comp,vstart,vstep,vstop", "optional_specs": "base_w_s,failure_current,stress_w_s,voper", "spec_template": "", "spec_units": "", "output_mapping": "VRAMP_I0=VRAMP_I0, VRAMP_IF=VRAMP_IF, VRAMP_V1=VRAMP_V1, VRAMP_V2=VRAMP_V2, VRAMP_V3=VRAMP_V3, VRAMP_I1=VRAMP_I1, VRAMP_I2=VRAMP_I2, VRAMP_I3=VRAMP_I3, VRAMP_LK1=VRAMP_LK1, VRAMP_LK2=VRAMP_LK2, VRAMP_LK3=VRAMP_LK3", "params": "", "memo": "", "_conf": {"type": "U", "item": "F", "alias": "F", "item_pins": "F", "family": "F", "required_specs": "E", "optional_specs": "E", "spec_template": "N", "spec_units": "N", "output_mapping": "F", "pin_keys": "E", "params": "F"}, "_gold": false}, {"type": "LATCHUP", "item": "LUP", "alias": "LUP5.TEST, LUP6_OV", "item_pins": "IO,SUPPLY1,SUPPLY2,SUPPLY3", "pin_keys": "IO_PIN,SUPPLY1_PIN,SUPPLY2_PIN,SUPPLY3_PIN", "family": "latchup_supply_io", "required_specs": "", "optional_specs": "istart,istep,istop,i_end,v_comp", "spec_template": "(optional)", "spec_units": "", "output_mapping": "POINT_COUNT_RAW=POINT_COUNT_RAW, VTRIG=VT, VHOLD=VH, VTRIG_I=VT_I, VHOLD_I=VH_I", "params": "", "memo": "", "_conf": {"type": "E", "item": "F", "alias": "F", "item_pins": "F", "family": "F", "required_specs": "E", "optional_specs": "E", "spec_template": "E", "spec_units": "E", "output_mapping": "F", "pin_keys": "E", "params": "F"}, "_gold": false}, {"type": "SRAM_NODE", "item": "SNM", "alias": "SNM1.XV", "item_pins": "BL1,BL2,NODE1,NODE2,VDD,VSS,WL", "pin_keys": "BL1_PIN,BL2_PIN,NODE1_PIN,NODE2_PIN,VDD_PIN,VSS_PIN,WL_PIN", "family": "snm_sram6t", "required_specs": "vdd", "optional_specs": "vbl,vstart,vstep,vstop,vwl,vstart_offset,vstart_scale,vstop_offset,vstop_scale", "spec_template": "vdd=0.8", "spec_units": "vdd: V", "output_mapping": "BCR=SNM, BCR_L=SNM_L, BCR_R=SNM_R, IRD=IREAD, IRD_L=IREAD_L, IRD_R=IREAD_R, IWT=IWRITE, IRD_AVG=IRD_AVG", "params": "", "memo": "", "_conf": {"type": "E", "item": "F", "alias": "F", "item_pins": "F", "family": "F", "required_specs": "E", "optional_specs": "E", "spec_template": "E", "spec_units": "E", "output_mapping": "F", "pin_keys": "E", "params": "F"}, "_gold": false}, {"type": "SRAM_NODE", "item": "WRM", "alias": "WRM1.XV, WRM3.N0p75, WRM4.N0p75", "item_pins": "BL1,BL2,NODE1,NODE2,VDD,VSS,WL", "pin_keys": "BL1_PIN,BL2_PIN,NODE1_PIN,NODE2_PIN,VDD_PIN,VSS_PIN,WL_PIN", "family": "write_margin_sram6t", "required_specs": "vdd", "optional_specs": "vbl,vstart,vstep,vstop,vwl,vstart_offset,vstart_scale,vstop_offset,vstop_scale", "spec_template": "vdd=0.8", "spec_units": "vdd: V", "output_mapping": "QWM=QWM, QWM_L_VBL=QWM_L_VBL, QWM_R_VBL=QWM_R_VBL, BWM=BWM, BWM_L_VBL=BWM_L_VBL, BWM_R_VBL=BWM_R_VBL", "params": "", "memo": "", "_conf": {"type": "E", "item": "E", "alias": "F", "item_pins": "F", "family": "F", "required_specs": "E", "optional_specs": "E", "spec_template": "E", "spec_units": "E", "output_mapping": "F", "pin_keys": "E", "params": "F"}, "_gold": false}, {"type": "SRAM_READ", "item": "IREAD", "alias": "IRD_OV.N0p75, IRD_UD.N0p75", "item_pins": "BL,PD,PG,PW,VSS", "pin_keys": "BL_PIN,PD_PIN,PG_PIN,PW_PIN,VSS_PIN", "family": "sram_read_current", "required_specs": "", "optional_specs": "gate_offset,vref1,vref2", "spec_template": "(optional)", "spec_units": "", "output_mapping": "IREAD=IREAD", "params": "", "memo": "", "_conf": {"type": "E", "item": "F", "alias": "F", "item_pins": "F", "family": "F", "required_specs": "E", "optional_specs": "E", "spec_template": "E", "spec_units": "E", "output_mapping": "F", "pin_keys": "E", "params": "F"}, "_gold": false}, {"type": "SRAM_STBY", "item": "ISTBY", "alias": "ISTBY1.XV, ISTBY2.XV", "item_pins": "VDD,VSS,BLT,BLC,WL,PW,RBL", "pin_keys": "PIN01,PIN02,PIN03,PIN04,PIN05,PIN06,PIN07", "family": "sram_standby_current", "required_specs": "", "optional_specs": "meas1_after_state,meas2_after_state,sfv01,sfv02,sfv03,sfv04,sfv05,sfv06,state_count", "spec_template": "(optional)", "spec_units": "", "output_mapping": "IDD=MEAS1_VALUE01, ISS=MEAS1_VALUE02, IBL=MEAS1_VALUE03, IWL=MEAS1_VALUE04, INW=MEAS1_VALUE05, IPW=MEAS1_VALUE06, IRBL=MEAS1_VALUE07", "params": "", "memo": "", "_conf": {"type": "E", "item": "E", "alias": "F", "item_pins": "E", "family": "F", "required_specs": "E", "optional_specs": "E", "spec_template": "E", "spec_units": "E", "output_mapping": "F", "pin_keys": "E", "params": "F"}, "_gold": false}, {"type": "SRAM_STBY", "item": "ISTBY_TPW", "alias": "ISTBYTPW.N0p75 (+N0p72=sram_tpw_standby_raw)", "item_pins": "VDD,VSS,BLT,BLC,WL,PW,RBL", "pin_keys": "PIN01,PIN02,PIN03,PIN04,PIN05,PIN06,PIN07", "family": "sram_tpw_standby", "required_specs": "", "optional_specs": "meas1_after_state,meas2_after_state,sfv01,sfv02,sfv03,sfv04,sfv05,sfv06,state_count", "spec_template": "(optional)", "spec_units": "", "output_mapping": "IDD_H=MEAS1_VALUE01, ISS_H=MEAS1_VALUE02, IBLT_H=MEAS1_VALUE03, IBLC_H=MEAS1_VALUE04, IWL_H=MEAS1_VALUE05, IPW_H=MEAS1_VALUE06, IRBL_H=MEAS1_VALUE07, IDD_L=MEAS2_VALUE01, ISS_L=MEAS2_VALUE02, IBLT_L=MEAS2_VALUE03, IBLC_L=MEAS2_VALUE04, IWL_L=MEAS2_VALUE05, IPW_L=MEAS2_VALUE06, IRBL_L=MEAS2_VALUE07", "params": "", "memo": "", "_conf": {"type": "E", "item": "E", "alias": "F", "item_pins": "E", "family": "F", "required_specs": "E", "optional_specs": "E", "spec_template": "E", "spec_units": "E", "output_mapping": "F", "pin_keys": "E", "params": "F"}, "_gold": false}, {"type": "POWER_GATE", "item": "ISTBY_PG", "alias": "Istby_PG.XV", "item_pins": "VDD,VSS,PW,NW", "pin_keys": "PIN01,PIN02,PIN03,PIN04", "family": "power_gate_standby", "required_specs": "", "optional_specs": "force_value", "spec_template": "(optional)", "spec_units": "", "output_mapping": "IDD_PG=MEAS_VALUE01, ISS_PG=MEAS_VALUE02, IPW_PG=MEAS_VALUE03, INW_PG=MEAS_VALUE04", "params": "", "memo": "DUT 기준(핀 4개, SRAM_STBY는 7개)으로 SRAM에서 분리. 정훈님 10:56에는 SRAM으로 합치기로 했으나 11:12 기준에 따라 복원. 대안 type 이름: SRAM_PG.", "_conf": {"type": "E", "item": "E", "alias": "F", "item_pins": "E", "family": "F", "required_specs": "E", "optional_specs": "E", "spec_template": "E", "spec_units": "E", "output_mapping": "F", "pin_keys": "E", "params": "F"}, "_gold": false}, {"type": "CBCM", "item": "CBCM", "alias": "CBCM1.XV", "item_pins": "MEAS,REF,CLK1,CLK2", "pin_keys": "MEAS_PIN,REF_PIN,CLK1_PIN,CLK2_PIN", "family": "switching_cap_multi_node", "required_specs": "", "optional_specs": "freq1,freq2,pulse_amp,v_meas_sup,v_ref", "spec_template": "(optional)", "spec_units": "", "output_mapping": "IM1=I_PHASE1, IM2=I_PHASE2, CBCAP=CBCAP", "params": "", "memo": "", "_conf": {"type": "U", "item": "F", "alias": "F", "item_pins": "F", "family": "F", "required_specs": "E", "optional_specs": "E", "spec_template": "E", "spec_units": "E", "output_mapping": "F", "pin_keys": "E", "params": "F"}, "_gold": false}, {"type": "CBCM_6PAD", "item": "CBCM_6PAD", "alias": "CBCM_6PAD_1M, CBCM_6PAD_600K, CBCM_VDDA0_1M, CBCM_VDDA0_600K", "item_pins": "MEAS,CLK1,CLK2,REF,AUX1,AUX2", "pin_keys": "MEAS_PIN,CLK1_PIN,CLK2_PIN,REF_PIN,AUX1_PIN,AUX2_PIN", "family": "switching_cap_6pad", "required_specs": "", "optional_specs": "clk1_edge,clk1_width,clk2_delay,clk2_edge,clk2_width,freq,v_aux1,v_aux2,v_meas_sup", "spec_template": "(optional)", "spec_units": "", "output_mapping": "IM1=IM1, IM2=IM2", "params": "", "memo": "DUT 기준: 6패드이고 같은 이름 핀의 PIN 위치가 CBCM(4패드)과 달라 분리.", "_conf": {"type": "E", "item": "E", "alias": "F", "item_pins": "F", "family": "F", "required_specs": "E", "optional_specs": "E", "spec_template": "E", "spec_units": "E", "output_mapping": "F", "pin_keys": "E", "params": "F"}, "_gold": false}, {"type": "ROSC", "item": "FREQ", "alias": "RO1.XV", "item_pins": "VDD,EN,OSC_OUT,SUP_A,SUP_B", "pin_keys": "VDD_PIN,EN_PIN,OSC_OUT_PIN,SUP_A_PIN,SUP_B_PIN", "family": "frequency_ring_oscillator", "required_specs": "vdd", "optional_specs": "fmu_edge,fmu_imp,freq_delay,gate_time_s,no_loop,ramp_steps,target_id,vsup_a,vsup_b,vth,v_en_off,v_en_on", "spec_template": "vdd=0.8", "spec_units": "vdd: V", "output_mapping": "FREQ=FREQ, IDDQ=IDD_QUIET, IDDA=IDDA, IDRIVE=IDRIVE, ACREFF=ACREFF, CEFF=CEFF", "params": "", "memo": "", "_conf": {"type": "U", "item": "F", "alias": "F", "item_pins": "F", "family": "F", "required_specs": "E", "optional_specs": "E", "spec_template": "E", "spec_units": "E", "output_mapping": "F", "pin_keys": "E", "params": "F"}, "_gold": false}, {"type": "INV_CHAIN", "item": "HOLD", "alias": "INV_chains_HOL_000A/B/C, 001A/B/C (6종)", "item_pins": "", "pin_keys": "", "family": "logic_inv_chain_hold", "required_specs": "", "optional_specs": "force_value", "spec_template": "(optional)", "spec_units": "", "output_mapping": "IDDA_13=MEAS_VALUE02, IDDA_14=MEAS_VALUE02, IDDA_15=MEAS_VALUE02, IDDA_16=MEAS_VALUE02, IDDA_17=MEAS_VALUE02, IDDA_18=MEAS_VALUE02, IDDA_19=MEAS_VALUE02, IDDA_20=MEAS_VALUE02, VOUT_13=MEAS_VALUE04, VOUT_14=MEAS_VALUE04, VOUT_15=MEAS_VALUE04, VOUT_16=MEAS_VALUE04, VOUT_17=MEAS_VALUE04, VOUT_18=MEAS_VALUE04, VOUT_19=MEAS_VALUE04, VOUT_20=MEAS_VALUE04, IDDA_21=MEAS_VALUE02, IDDA_22=MEAS_VALUE02, IDDA_23=MEAS_VALUE02, IDDA_24=MEAS_VALUE02, IDDA_25=MEAS_VALUE02, IDDA_26=MEAS_VALUE02, IDDA_27=MEAS_VALUE02, IDDA_28=MEAS_VALUE02, VOUT_21=MEAS_VALUE04, VOUT_22=MEAS_VALUE04, VOUT_23=MEAS_VALUE04, VOUT_24=MEAS_VALUE04, VOUT_25=MEAS_VALUE04, VOUT_26=MEAS_VALUE04, VOUT_27=MEAS_VALUE04, VOUT_28=MEAS_VALUE04, IDDA_29=MEAS_VALUE02, IDDA_30=MEAS_VALUE02, IDDA_35=MEAS_VALUE02, IDDA_40=MEAS_VALUE02, IDDA_45=MEAS_VALUE02, IDDA_50=MEAS_VALUE02, IDDA_55=MEAS_VALUE02, IDDA_60=MEAS_VALUE02, VOUT_29=MEAS_VALUE04, VOUT_30=MEAS_VALUE04, VOUT_35=MEAS_VALUE04, VOUT_40=MEAS_VALUE04, VOUT_45=MEAS_VALUE04, VOUT_50=MEAS_VALUE04, VOUT_55=MEAS_VALUE04, VOUT_60=MEAS_VALUE04", "params": "", "memo": "DUT 기준(활성 핀 4개, LEAK의 PIN_LEAK는 5개)으로 LEAK에서 분리. HOLD 핀 역할은 자료에 없음 → 확인 필요.", "_conf": {"type": "E", "item": "E", "alias": "F", "item_pins": "N", "family": "F", "required_specs": "E", "optional_specs": "E", "spec_template": "E", "spec_units": "E", "output_mapping": "F", "pin_keys": "E", "params": "F"}, "_gold": false}], "duts": [{"module": "TEG_M01", "dut": "NFET_01", "group": "NOM", "type": "FET", "subtype": "DEFAULT", "polarity": "N", "pins": ["1", "2", "3", "4"], "items": "IOFF,VT,SS,IDLIN,IDSAT", "spec": "vdd=0.8; width=1.0; length=0.1; num=1"}, {"module": "TEG_M01", "dut": "NFET_01", "group": "HV", "type": "FET", "subtype": "DEFAULT", "polarity": "N", "pins": ["1", "2", "3", "4"], "items": "IOFF,VT,SS,IDLIN,IDSAT", "spec": "vdd=1.1; width=1.0; length=0.1; num=1"}, {"module": "TEG_M01", "dut": "PFET_01", "group": "DEFAULT", "type": "FET", "subtype": "DEFAULT", "polarity": "P", "pins": ["1", "2", "3", "4"], "items": "IOFF,VT,SS,IDLIN,IDSAT", "spec": "vdd=0.8; width=1.0; length=0.1; num=1"}, {"module": "TEG_M01", "dut": "NFET_G", "group": "DEFAULT", "type": "FET", "subtype": "DEFAULT", "polarity": "N", "pins": ["1_3", "2", "4", "5"], "items": "IOFF,VT,SS,IDLIN,IDSAT", "spec": "vdd=0.8; width=1.0; length=0.1; num=1"}, {"module": "TEG_M01", "dut": "R_01", "group": "DEFAULT", "type": "RES_2T", "subtype": "DEFAULT", "polarity": "", "pins": ["1", "2"], "items": "RS2T", "spec": ""}, {"module": "TEG_M01", "dut": "R_02", "group": "DEFAULT", "type": "RES_4T", "subtype": "DEFAULT", "polarity": "", "pins": ["1", "2", "3", "4"], "items": "RS4T", "spec": ""}, {"module": "TEG_M01", "dut": "NFET_BTI_01", "group": "DEFAULT", "type": "BTI", "subtype": "DEFAULT", "polarity": "N", "pins": ["1", "2", "3", "4"], "items": "BTI_VSENSE", "spec": "vdd=0.8; width=1.0; length=0.1; num=1"}, {"module": "TEG_M01", "dut": "C_01", "group": "DEFAULT", "type": "CAP", "subtype": "DEFAULT", "polarity": "", "pins": ["1", "2", "3"], "items": "CAP", "spec": ""}, {"module": "TEG_M01", "dut": "Q_01", "group": "DEFAULT", "type": "BJT", "subtype": "DEFAULT", "polarity": "", "pins": [], "items": "VBE", "spec": ""}, {"module": "TEG_M01", "dut": "LK_01", "group": "DEFAULT", "type": "LEAK", "subtype": "DEFAULT", "polarity": "", "pins": ["1", "2", "3", "4", "5"], "items": "PIN_LEAK", "spec": ""}, {"module": "TEG_M01", "dut": "PCHK_01", "group": "DEFAULT", "type": "PCHK", "subtype": "DEFAULT", "polarity": "", "pins": ["1", "2", "3", "4"], "items": "PCHK_LKG,PCHK_RES", "spec": ""}, {"module": "TEG_M01", "dut": "BD_01", "group": "DEFAULT", "type": "BDV", "subtype": "DEFAULT", "polarity": "", "pins": [], "items": "BV", "spec": ""}, {"module": "TEG_M01", "dut": "VR_01", "group": "DEFAULT", "type": "VRAMP", "subtype": "DEFAULT", "polarity": "", "pins": ["1", "2", "3"], "items": "STAIRVBD,SILCVBD", "spec": "i_comp=0.001; vstart=0; vstep=0.1; vstop=2"}, {"module": "TEG_M01", "dut": "LU_01", "group": "DEFAULT", "type": "LATCHUP", "subtype": "DEFAULT", "polarity": "", "pins": ["1", "2", "3", "4"], "items": "LUP", "spec": ""}, {"module": "TEG_M01", "dut": "SRAM_N_01", "group": "DEFAULT", "type": "SRAM_NODE", "subtype": "DEFAULT", "polarity": "", "pins": ["1", "2", "3", "4", "5", "6", "7"], "items": "SNM,WRM", "spec": "vdd=0.8"}, {"module": "TEG_M01", "dut": "SRAM_R_01", "group": "DEFAULT", "type": "SRAM_READ", "subtype": "DEFAULT", "polarity": "", "pins": ["1", "2", "3", "4", "5"], "items": "IREAD", "spec": ""}, {"module": "TEG_M01", "dut": "SRAM_S_01", "group": "DEFAULT", "type": "SRAM_STBY", "subtype": "DEFAULT", "polarity": "", "pins": ["1", "2", "3", "4", "5", "6", "7"], "items": "ISTBY,ISTBY_TPW", "spec": ""}, {"module": "TEG_M01", "dut": "PG_01", "group": "DEFAULT", "type": "POWER_GATE", "subtype": "DEFAULT", "polarity": "", "pins": ["1", "2", "3", "4"], "items": "ISTBY_PG", "spec": ""}, {"module": "TEG_M01", "dut": "CBCM_01", "group": "DEFAULT", "type": "CBCM", "subtype": "DEFAULT", "polarity": "", "pins": ["1", "2", "3", "4"], "items": "CBCM", "spec": ""}, {"module": "TEG_M01", "dut": "CBCM6_01", "group": "DEFAULT", "type": "CBCM_6PAD", "subtype": "DEFAULT", "polarity": "", "pins": ["1", "2", "3", "4", "5", "6"], "items": "CBCM_6PAD", "spec": ""}, {"module": "TEG_M01", "dut": "ROSC_01", "group": "DEFAULT", "type": "ROSC", "subtype": "DEFAULT", "polarity": "", "pins": ["1", "2", "3", "4", "5"], "items": "FREQ", "spec": "vdd=0.8"}, {"module": "TEG_M01", "dut": "INV_01", "group": "DEFAULT", "type": "INV_CHAIN", "subtype": "DEFAULT", "polarity": "", "pins": [], "items": "HOLD", "spec": ""}], "subt": {"FET": {"IO": {"default_items": ["IOFF", "VT", "IDLIN", "IDSAT"], "param_defaults": {"VT.VD_LIN": "0.1 * sign"}}}}, "algmap": {"dc_parametric_pin_table": "dc_parametric_pin_table", "resistance_pin_table": "resistance_pin_table", "bti_shift_regression_fet8": "bti_shift", "threshold_search_fet8": "threshold_search_fet8", "calculation_expression": "calculation_expression", "capacitance_2term": "capacitance_2term", "iv_multi_bias_fet8": "iv_multi_bias_fet_8", "iv_multi_bias_fet4": "iv_multi_bias_fet4", "sweep_trace_pin_table": "sweep_trace_pin_table", "frequency_ring_oscillator": "frequency_ring_oscillator", "latchup_supply_io": "latchup_supply_io", "ramp_capture_2term": "ramp_capture_2term", "snm_sram6t": "snm_sram6t", "read_current_sram6t": "read_current_sram6t", "dc_state_sequence_pin_table": "dc_state_sequence_pin_table", "stress_ramp_2term": "stress_ramp_2term", "switching_cap_two_pad": "switching_cap_two_pad", "switching_cap_multi_node": "switching_cap_multi_node", "write_margin_sram6t": "write_margin_sram6t"}, "leg7": {"rows": [{"type": "FET", "item": "IOFF", "alg": "P9K_M_ALLpins_mi_var1", "alg_c": "F", "bias": "IOFF1.XV", "bias_c": "F", "cond": "IOFF1.XV", "cond_c": "F", "args": "V1 | vdd * sign | V\nV2 | 0 | V\nV3 | 0 | V\nV4 | 0 | V", "args_c": "F", "params": "V1 = 0 V  ← B_PIN1_1\nV2 = 0 V  ← B_PIN2_1\nV3 = 0 V  ← B_PIN3_1\nV4 = 0 V  ← B_PIN4_1\nTdelay = 0.001 s (고정)", "params_c": "F", "pins": "PIN1 = DRAIN\nPIN2 = GATE\nPIN3 = SOURCE\nPIN4 = BULK", "pinkeys": "PIN1, PIN2, PIN3, PIN4", "pins_c": "F", "outs": "ID (#1) ↔ IDOFF\nIG (#2) ↔ IGOFF\nIS (#3) ↔ ISOFF\nIB (#4) ↔ IBOFF", "outs_c": "F"}, {"type": "FET", "item": "VT", "alg": "P9K_M_bsvt1_sat_lin", "alg_c": "F", "bias": "VTS1SM.{P}X100N", "bias_c": "F", "cond": "VTS1SM.X100N", "cond_c": "F", "args": "V1Lin | 0.05 * sign | V\nV1Sat | vdd * sign | V\nV2Start | 0 | V\nV2Stop | vdd * sign | V", "args_c": "F", "params": "V1Lin = 0.05 V  ← B_PIN1_1\nV1Sat = 0.7 V  ← B_PIN1_4\nV2Start = 0 V  ← B_PIN2_1\nV2Stop = 0.8 V  ← B_PIN2_3\nV3 = 0 V  ← B_PIN3_1\nV4 = 0 V  ← B_PIN4_1\nITarget = 1e-07 A (고정)\nTdelay = 0.001 s (고정)", "params_c": "F", "pins": "PIN1 = DRAIN\nPIN2 = GATE\nPIN3 = SOURCE\nPIN4 = BULK", "pinkeys": "PIN1, PIN2, PIN3, PIN4", "pins_c": "F", "outs": "VTSAT (#1) ↔ VTSAT\nVTLIN (#2) ↔ VTLIN\nDIBL (#3) ↔ (신규 없음)", "outs_c": "E"}, {"type": "FET", "item": "SS", "alg": "P9K_M_Ssat_ir2 / P9K_M_Vtoff_prime", "alg_c": "F", "bias": "SS1.{pol}{vddtag}", "bias_c": "E", "cond": "SS1.N0p7", "cond_c": "F", "args": "dVtsat1 | '{dut}_Vtsat_100n_{vdd3}' | 이름\nVd1 | vdd * sign | V | 고정\nVd2 | vdd * sign | V | 고정\ndVg1 | 0.25 | V | 고정\ndVg2 | 0.2 | V | 고정", "args_c": "E", "params": "dVtsat1 = (기본값 없음) V\nFactor = (기본값 없음)\nIsoff = (기본값 없음)\nTdelay = 1E-3 s (고정)\nVd1 = 0.7 V (고정)\nVd2 = 0.7 V (고정)\ndVg1 = 0.25 V (고정)\ndVg2 = 0.2 V (고정)", "params_c": "F", "pins": "PIN1 = DRAIN\nPIN2 = GATE\nPIN3 = SOURCE\nPIN4 = BULK", "pinkeys": "PIN1, PIN2, PIN3, PIN4", "pins_c": "F", "outs": "IS1 (#1) ↔ IS1\nIS2 (#1) ↔ IS2\nSSAT (#1) ↔ (신규 없음)\nVT_OFF (#4) ↔ (신규 없음)", "outs_c": "E"}, {"type": "FET", "item": "IDLIN", "alg": "P9K_M_Rodlin_3_4", "alg_c": "F", "bias": "IODL1A.{pol}XV", "bias_c": "F", "cond": "IODL1A.NXV", "cond_c": "F", "args": "dVtsat1 | '{dut}_Vtlin_100n_{vdd3}' | 이름\nVd1 | 0.05 * sign | V", "args_c": "F", "params": "Vd1 = 0.05 V\nVd2 = 0.05 V\nVd3 = 0.05 V\ndVtsat1 = (기본값 없음) V\nTdelay = 0.01 s (고정)\ndVg1 = 0.4 V (고정)\ndVg2 = 0.5 V (고정)\ndVg3 = 0.8 V (고정)\ndVtsat_cal1 = 1 (고정)", "params_c": "F", "pins": "PIN1 = DRAIN\nPIN2 = GATE\nPIN3 = SOURCE\nPIN4 = BULK", "pinkeys": "PIN1, PIN2, PIN3, PIN4", "pins_c": "F", "outs": "IODLIN1 (#1) ↔ IODLIN1\nIODLIN2 (#2) ↔ IODLIN2\nIODLIN3 (#3) ↔ IODLIN3\nRODLIN1 (#4) ↔ (신규 없음)\nRODLIN2 (#5) ↔ (신규 없음)\nRODLIN3 (#6) ↔ (신규 없음)\nRODLAVG (#7) ↔ (신규 없음)\nNSLOPE3 (#8) ↔ (신규 없음)\nREXT3 (#9) ↔ (신규 없음)\nRCH3 (#10) ↔ (신규 없음)", "outs_c": "E"}, {"type": "FET", "item": "IDSAT", "alg": "P9K_M_ccp1_od", "alg_c": "F", "bias": "IOD.{pol}XV", "bias_c": "F", "cond": "IOD.NXV", "cond_c": "F", "args": "VT_REF | '{dut}_Vtsat_100n_{vdd3}' | 이름\ndVg1 | 0.4 | V\ndVg2 | 0.5 | V\ndVg3 | 0.8 | V", "args_c": "F", "params": "V1 = (기본값 없음) V  ← B_PIN1_1\nV2 = (기본값 없음) V  ← B_PIN2_1\ndVg = (기본값 없음) V  ← \"0\"\nTdelay = 0.001 s (고정)", "params_c": "F", "pins": "PIN1 = DRAIN\nPIN2 = GATE\nPIN3 = SOURCE\nPIN4 = BULK", "pinkeys": "PIN1, PIN2, PIN3, PIN4", "pins_c": "F", "outs": "IODLIN1 (#1) ↔ (신규 없음)\nIODLIN2 (#1) ↔ (신규 없음)\nIODLIN3 (#1) ↔ (신규 없음)\nIODSAT1 (#1) ↔ IODSAT1\nIODSAT2 (#1) ↔ IODSAT2\nIODSAT3 (#1) ↔ IODSAT3", "outs_c": "E"}, {"type": "FET", "item": "ION", "alg": "P9K_M_ALLpins_mi_var1", "alg_c": "F", "bias": "ION1.XV", "bias_c": "F", "cond": "ION1.XV", "cond_c": "F", "args": "V1 | 0.05 * sign | V\nV2 | vdd * sign | V", "args_c": "E", "params": "V1 = 0 V  ← B_PIN1_1\nV2 = 0 V  ← B_PIN2_1\nV3 = 0 V  ← B_PIN3_1\nV4 = 0 V  ← B_PIN4_1\nV5 = 0 V  ← B_PIN5_1\nTdelay = 0.01 s (고정)", "params_c": "F", "pins": "PIN1 = DRAIN\nPIN2 = GATE\nPIN3 = SOURCE\nPIN4 = BULK", "pinkeys": "PIN1, PIN2, PIN3, PIN4", "pins_c": "F", "outs": "ID (#1) ↔ IDON\nIG (#2) ↔ IGON\nIS (#3) ↔ ISON\nIB (#4) ↔ IBON", "outs_c": "F"}, {"type": "FET", "item": "IGINV", "alg": "P9K_M_IgInv", "alg_c": "F", "bias": "IGINV1.XV", "bias_c": "F", "cond": "IGINV1.XV", "cond_c": "F", "args": "V1 | 0 | V\nV2 | vdd * sign | V", "args_c": "E", "params": "V1 = 0 V  ← B_PIN1_1\nV2 = 0.27 V  ← B_PIN2_1\nV4 = 0 V  ← B_PIN4_1\nTdelay = 0.01 s (고정)\nV3 = 0.0 V (고정)", "params_c": "F", "pins": "PIN1 = DRAIN\nPIN2 = GATE\nPIN3 = SOURCE\nPIN4 = BULK", "pinkeys": "PIN1, PIN2, PIN3, PIN4", "pins_c": "F", "outs": "IGINV (#1) ↔ IGINV\nIGINV_G (#2) ↔ IGINV_G", "outs_c": "F"}, {"type": "FET", "item": "IEFF", "alg": "P9K_M_Ieff", "alg_c": "F", "bias": "IEFF1.XV", "bias_c": "F", "cond": "IEFF1.XV", "cond_c": "F", "args": "V1 | vdd * sign | V", "args_c": "E", "params": "V1 = 0 V\nTdelay = 1E-3 s (고정)", "params_c": "F", "pins": "PIN1 = DRAIN\nPIN2 = GATE\nPIN3 = SOURCE\nPIN4 = BULK", "pinkeys": "PIN1, PIN2, PIN3, PIN4", "pins_c": "F", "outs": "IEFF (#1) ↔ (신규 없음)\nIHIGH (#2) ↔ IHIGH\nILOW (#3) ↔ ILOW", "outs_c": "E"}, {"type": "FET", "item": "RODLIN_5PT", "alg": "P9K_M_Rodlin_3_4", "alg_c": "F", "bias": "IODL1.{pol}m0p8", "bias_c": "E", "cond": "IODL1.Nm0p8", "cond_c": "F", "args": "dVtsat1 | '{dut}_Vtsat' | 이름", "args_c": "E", "params": "Vd2 = (기본값 없음) V\nVd3 = (기본값 없음) V\ndVg1 = (기본값 없음) V\ndVg3 = (기본값 없음) V\ndVtsat1 = (기본값 없음) V\nTdelay = 1E-3 s (고정)\nV5 = REVIEW_REQUIRED_MISSING_ALGORITHM_INPUT V (고정)\nVd1 = 0.05 V (고정)\ndVg2 = 0.4 V (고정)\ndVtsat_cal1 = 1 (고정)", "params_c": "F", "pins": "PIN1 = DRAIN\nPIN2 = GATE\nPIN3 = SOURCE\nPIN4 = BULK", "pinkeys": "PIN1, PIN2, PIN3, PIN4", "pins_c": "F", "outs": "IODLIN2 (#1) ↔ IODLIN2\nIODLIN8 (#1) ↔ IODLIN8\nIODLIN4 (#2) ↔ IODLIN4\nIODSAT4 (#2) ↔ IODSAT4\nIODLIN5 (#3) ↔ IODLIN5\nRODLIN2 (#4) ↔ (신규 없음)\nRODLIN8 (#4) ↔ (신규 없음)\nRODLIN4 (#5) ↔ (신규 없음)\nRODSAT4 (#5) ↔ (신규 없음)\nRODLIN5 (#6) ↔ (신규 없음)", "outs_c": "E"}, {"type": "RES_2T", "item": "RS2T", "alg": "P9K_M_2r2", "alg_c": "F", "bias": "RS2T1.XV", "bias_c": "E", "cond": "RS2T1.XV", "cond_c": "F", "args": "V1 | d(vdd,0.7) | V", "args_c": "E", "params": "V1 = (기본값 없음) V  ← B_PIN1_1\nTdelay = 0.01 s (고정)", "params_c": "F", "pins": "PIN1 = P1\nPIN2 = P2", "pinkeys": "PIN1, PIN2", "pins_c": "E", "outs": "RS2T (#1) ↔ RS2T", "outs_c": "F"}, {"type": "RES_4T", "item": "RS4T", "alg": "P9K_M_4irs1", "alg_c": "F", "bias": "RS4T2.XV", "bias_c": "F", "cond": "RS4T2.XV", "cond_c": "F", "args": "I1 | 1E-4 | A", "args_c": "E", "params": "I1 = 0 A  ← B_PIN1_1\nV5 = 0 V  ← B_PIN5_1\nV6 = 0 V  ← B_PIN6_1\nTdelay = 0.001 s (고정)\nV1Comp = 2 V (고정)", "params_c": "F", "pins": "PIN1 = F1\nPIN2 = F2\nPIN3 = S1\nPIN4 = S2", "pinkeys": "PIN1, PIN2, PIN3, PIN4", "pins_c": "E", "outs": "RS4T (#1) ↔ RS4T", "outs_c": "F"}, {"type": "BTI", "item": "BTI_VSENSE", "alg": "P9K_M_bsvt1_sat_lin", "alg_c": "E", "bias": "BTI1.XV", "bias_c": "E", "cond": "", "cond_c": "확인 필요", "args": "V1Lin | 0.05 * sign | V\nV2Start | -0.2 * sign | V\nV1Sat | vdd * sign | V\nITarget | 10E-9 * sign | A", "args_c": "E", "params": "", "params_c": "확인 필요", "pins": "PIN1 = DRAIN\nPIN2 = GATE\nPIN3 = SOURCE\nPIN4 = BULK", "pinkeys": "PIN1, PIN2, PIN3, PIN4", "pins_c": "E", "outs": "", "outs_c": "확인 필요"}, {"type": "CAP", "item": "CAP", "alg": "P9K_M_spcv1_SCMU", "alg_c": "F", "bias": "CAP2.XMV", "bias_c": "E", "cond": "CAP2.XMV", "cond_c": "F", "args": "Freq | 1E+6 | Hz\nVbias | 0 | V", "args_c": "E", "params": "Freq = 1e+06\nVbias = 0 V\nTdelay = 0.01 (고정)", "params_c": "F", "pins": "PIN1 = CMU_HIGH\nPIN2 = CMU_LOW\nPIN3 = CMU_GUARD", "pinkeys": "PIN1, PIN2, PIN3", "pins_c": "E", "outs": "CAP (#1) ↔ CAP", "outs_c": "F"}, {"type": "BJT", "item": "VBE", "alg": "P9K_M_Vbe_5P", "alg_c": "F", "bias": "PNP3_X", "bias_c": "F", "cond": "PNP3_X", "cond_c": "F", "args": "Factor | 1E-9 | A", "args_c": "E", "params": "Factor = 1.0\nTdelay = 0.001 sec (고정)\nV1Comp = 2 V (고정)\nV2Comp = 2 V (고정)\nV4Comp = 2 V (고정)", "params_c": "F", "pins": "", "pinkeys": "", "pins_c": "확인 필요", "outs": "VE (#1) ↔ VE\nVB (#2) ↔ VB\nVBE (#3) ↔ (신규 없음)", "outs_c": "E"}, {"type": "LEAK", "item": "PIN_LEAK", "alg": "P9K_M_4fvmi1_perpin_force", "alg_c": "F", "bias": "LEAK1.XVL", "bias_c": "F", "cond": "LEAK1.XVL", "cond_c": "F", "args": "V1 | 0 | V\nV2 | d(vdd,0.75) | V", "args_c": "E", "params": "MeasTerm = (기본값 없음)\nTdelay = 0.001 s\nV1 = 0 V\nV2 = 0 V\nV3 = 0 V\nV4 = 0 V\nV5 = 0 V\nabs_flag = (기본값 없음)", "params_c": "F", "pins": "PIN1 = P1\nPIN2 = P2\nPIN3 = P3\nPIN4 = P4\nPIN5 = P5", "pinkeys": "PIN1, PIN2, PIN3, PIN4, PIN5", "pins_c": "E", "outs": "ILEAK_P1 (#1) ↔ ILEAK_P1\nILEAK_P1_ABS (#1) ↔ (신규 없음)\nILEAK_P2 (#1) ↔ ILEAK_P2\nILEAK_P2_ABS (#1) ↔ (신규 없음)\nILEAK_P3 (#1) ↔ ILEAK_P3\nILEAK_P3_ABS (#1) ↔ (신규 없음)\nILEAK_P4 (#1) ↔ ILEAK_P4\nILEAK_P4_ABS (#1) ↔ (신규 없음)\nILEAK_P5 (#1) ↔ ILEAK_P5\nILEAK_P5_ABS (#1) ↔ (신규 없음)", "outs_c": "E"}, {"type": "PCHK", "item": "PCHK_LKG", "alg": "P9K_M_4fvmi1_perpin_force", "alg_c": "F", "bias": "PCHKLKG.XVM", "bias_c": "F", "cond": "PCHKLKG.XVM", "cond_c": "F", "args": "V1 | 0 | V\nV2 | d(vdd,0.75) | V", "args_c": "E", "params": "MeasTerm = (기본값 없음)\nV1 = 0 V\nV2 = 0 V\nV3 = 0 V\nV4 = 0 V\nV5 = 0 V\nTdelay = 0.001 s (고정)", "params_c": "F", "pins": "PIN1 = P1\nPIN2 = P2\nPIN3 = P3\nPIN4 = P4", "pinkeys": "PIN1, PIN2, PIN3, PIN4", "pins_c": "E", "outs": "PCHKLKG (#1) ↔ PCHKLKG\nPCHKLKG_P2 (#1) ↔ PCHKLKG_P2\nPCHKLKG_P3 (#1) ↔ PCHKLKG_P3\nPCHKLKG_P4 (#1) ↔ PCHKLKG_P4", "outs_c": "F"}, {"type": "PCHK", "item": "PCHK_RES", "alg": "P9K_M_4fvmi1_res", "alg_c": "F", "bias": "PCHKRES.XVM", "bias_c": "F", "cond": "PCHKRES.XVM", "cond_c": "F", "args": "V1 | 0.1 | V", "args_c": "E", "params": "MeasTerm = (기본값 없음)\nV1 = 0 V\nV2 = 0 V\nV3 = 0 V\nV4 = 0 V\nTdelay = 0.001 s (고정)", "params_c": "F", "pins": "PIN1 = P1\nPIN2 = P2\nPIN3 = P3\nPIN4 = P4", "pinkeys": "PIN1, PIN2, PIN3, PIN4", "pins_c": "E", "outs": "PCHKRES (#1) ↔ PCHKRES\nPCHKRES_P2 (#1) ↔ PCHKRES_P2\nPCHKRES_P3 (#1) ↔ PCHKRES_P3", "outs_c": "F"}, {"type": "BDV", "item": "BV", "alg": "P9K_M_ipv1_perpin_force", "alg_c": "F", "bias": "BVSP1.XA", "bias_c": "F", "cond": "BVSP1.XA", "cond_c": "F", "args": "I1 | 10E-9 | A\nTdelay | 0.05 | s", "args_c": "E", "params": "Factor = (기본값 없음)\nI1 = 0 A\nTdelay = 0.001 s\nV1Comp = 10 V (고정)", "params_c": "F", "pins": "", "pinkeys": "", "pins_c": "확인 필요", "outs": "BV (#1) ↔ BV", "outs_c": "F"}, {"type": "VRAMP", "item": "STAIRVBD", "alg": "P9K_M_vramp1_rev1_dump", "alg_c": "F", "bias": "STAIRVBD1.N1p8HY", "bias_c": "E", "cond": "STAIRVBD1.N1p8HY", "cond_c": "F", "args": "VSTART_REF | '{dut}-VST1' | 이름", "args_c": "E", "params": "Vstart = 1.8 V", "params_c": "F", "pins": "PIN1 = RAMP\nPIN2 = BASE", "pinkeys": "PIN1, PIN2", "pins_c": "E", "outs": "VRAMP_V (#1) ↔ VRAMP_V\nVRAMP_I (#2) ↔ VRAMP_I\nVRAMP_TYPE (#3) ↔ VRAMP_TYPE\nVRAMP_I0 (#4) ↔ VRAMP_I0", "outs_c": "F"}, {"type": "VRAMP", "item": "SILCVBD", "alg": "P9K_M_vrdb1_rev2", "alg_c": "F", "bias": "SILCVBD1.N0p7", "bias_c": "E", "cond": "SILCVBD1.N0p7", "cond_c": "F", "args": "(인자 없음)", "args_c": "F", "params": "Tdelay = 1E-3 s (고정)", "params_c": "F", "pins": "PIN1 = RAMP\nPIN2 = BASE\nPIN3 = GUARD", "pinkeys": "PIN1, PIN2, PIN3", "pins_c": "E", "outs": "VRAMP_I0 (#1) ↔ VRAMP_I0\nVRAMP_IF (#2) ↔ VRAMP_IF\nVRAMP_V1 (#3) ↔ VRAMP_V1\nVRAMP_V2 (#4) ↔ VRAMP_V2\nVRAMP_V3 (#5) ↔ VRAMP_V3\nVRAMP_I1 (#6) ↔ VRAMP_I1\nVRAMP_I2 (#7) ↔ VRAMP_I2\nVRAMP_I3 (#8) ↔ VRAMP_I3\nVRAMP_LK1 (#9) ↔ VRAMP_LK1\nVRAMP_LK2 (#10) ↔ VRAMP_LK2\nVRAMP_LK3 (#11) ↔ VRAMP_LK3", "outs_c": "F"}, {"type": "LATCHUP", "item": "LUP", "alg": "P9K_M_latchup3", "alg_c": "F", "bias": "LUP5.TEST", "bias_c": "F", "cond": "LUP5.TEST", "cond_c": "F", "args": "I1start | 100E-9 | A\nI1step | 2.5E-5 | A\nI1stop | 10E-3 | A", "args_c": "F", "params": "I1start = (기본값 없음) A  ← B_PIN1_1\nI1step = (기본값 없음) A  ← B_PIN1_2\nI1stop = (기본값 없음) A  ← B_PIN1_3\nTdelay = 1E-3 s (고정)\nV1Comp = 6 V (고정)", "params_c": "F", "pins": "PIN1 = IO\nPIN2 = SUPPLY1\nPIN3 = SUPPLY2\nPIN4 = SUPPLY3", "pinkeys": "PIN1, PIN2, PIN3, PIN4", "pins_c": "E", "outs": "POINT_COUNT_RAW (#1) ↔ POINT_COUNT_RAW\nVTRIG (#2) ↔ VTRIG\nVHOLD (#3) ↔ VHOLD\nVTRIG_I (#4) ↔ VTRIG_I\nVHOLD_I (#5) ↔ VHOLD_I", "outs_c": "F"}, {"type": "SRAM_NODE", "item": "SNM", "alg": "P9K_M_2node_snm2", "alg_c": "F", "bias": "SNM1.XV", "bias_c": "F", "cond": "SNM1.XV", "cond_c": "F", "args": "Vdd | d(vdd,0.75) | V", "args_c": "F", "params": "Vdd = 0.3 V\nTdelay = 0.001 s (고정)", "params_c": "F", "pins": "PIN1 = BL1\nPIN2 = BL2\nPIN3 = NODE1\nPIN4 = NODE2\nPIN5 = VDD\nPIN6 = VSS\nPIN7 = WL", "pinkeys": "PIN1, PIN2, PIN3, PIN4, PIN5, PIN6, PIN7", "pins_c": "E", "outs": "BCR (#1) ↔ BCR\nBCR_L (#2) ↔ BCR_L\nBCR_R (#3) ↔ BCR_R\nIRD (#4) ↔ IRD\nIRD_L (#5) ↔ IRD_L\nIRD_R (#6) ↔ IRD_R\nIWT (#7) ↔ IWT\nIRD_AVG (#8) ↔ IRD_AVG", "outs_c": "F"}, {"type": "SRAM_NODE", "item": "WRM", "alg": "P9K_M_sram_qwrm1", "alg_c": "F", "bias": "WRM1.XV", "bias_c": "F", "cond": "WRM1.XV", "cond_c": "F", "args": "Vdd | d(vdd,0.75) | V", "args_c": "E", "params": "Vdd = 0.3 V  ← B_PIN1_1\nVstart = 0.3 V  ← B_PIN1_4\nTdelay = 0.001 s (고정)", "params_c": "F", "pins": "PIN1 = BL1\nPIN2 = BL2\nPIN3 = NODE1\nPIN4 = NODE2\nPIN5 = VDD\nPIN6 = VSS\nPIN7 = WL", "pinkeys": "PIN1, PIN2, PIN3, PIN4, PIN5, PIN6, PIN7", "pins_c": "E", "outs": "QWM (#1) ↔ QWM\nQWM_L_Vbl (#2) ↔ QWM_L_VBL\nQWM_R_Vbl (#3) ↔ QWM_R_VBL\nBWM (#8) ↔ BWM\nBWM_L_Vbl (#9) ↔ BWM_L_VBL\nBWM_R_Vbl (#10) ↔ BWM_R_VBL", "outs_c": "F"}, {"type": "SRAM_READ", "item": "IREAD", "alg": "P9K_M_mpiv1", "alg_c": "F", "bias": "IRD_OV.N0p75\n+IRD_UD.N0p75", "bias_c": "E", "cond": "IRD_OV.N0p75", "cond_c": "F", "args": "VREF1 | '{dut}_LPG_Vtsat' | 이름\nVREF2 | '{dut}_LPD_Vtsat' | 이름", "args_c": "E", "params": "Tdelay = 1E-4 s (고정)\nV1 = 0.75 V (고정)\nV3 = 0.4+($1+$2)/2 V (고정)\nV4 = 0.4+($1+$2)/2 V (고정)", "params_c": "F", "pins": "PIN1 = BL\nPIN2 = PD\nPIN3 = PG\nPIN4 = PW\nPIN5 = VSS", "pinkeys": "PIN1, PIN2, PIN3, PIN4, PIN5", "pins_c": "E", "outs": "IREAD (#1) ↔ IREAD", "outs_c": "F"}, {"type": "SRAM_STBY", "item": "ISTBY", "alg": "P9K_M_istby1_rev3", "alg_c": "F", "bias": "ISTBY2.XV\n+ISTBY1.XV", "bias_c": "E", "cond": "ISTBY2.XV", "cond_c": "F", "args": "V1 | d(vdd,0.75) | V\nV3 | d(vdd,0.75) | V\nV5 | d(vdd,0.75) | V\nV7 | d(vdd,0.75) | V", "args_c": "E", "params": "V1 = 0 V\nV3 = 0 V\nV5 = 0 V\nV7 = 0 V\nTdelay = 0.001 s (고정)", "params_c": "F", "pins": "PIN1 = VDD\nPIN2 = VSS\nPIN3 = BLT\nPIN4 = BLC\nPIN5 = WL\nPIN6 = PW\nPIN7 = RBL", "pinkeys": "PIN1, PIN2, PIN3, PIN4, PIN5, PIN6, PIN7", "pins_c": "E", "outs": "IDD (#1) ↔ IDD\nISS (#2) ↔ ISS\nIBL (#3) ↔ IBL\nIWL (#4) ↔ IWL\nINW (#5) ↔ INW\nIPW (#6) ↔ IPW\nIRBL (#7) ↔ IRBL\nISTBY_R (#8) ↔ (신규 없음)\nISTBY (#9) ↔ (신규 없음)", "outs_c": "E"}, {"type": "SRAM_STBY", "item": "ISTBY_TPW", "alg": "P9K_M_Istby_TPW", "alg_c": "F", "bias": "ISTBYTPW.{pol}{vddtag}", "bias_c": "E", "cond": "ISTBYTPW.N0p75", "cond_c": "F", "args": "(인자 없음)", "args_c": "F", "params": "Tdelay = 0.1 s (고정)", "params_c": "F", "pins": "PIN1 = VDD\nPIN2 = VSS\nPIN3 = BLT\nPIN4 = BLC\nPIN5 = WL\nPIN6 = PW\nPIN7 = RBL", "pinkeys": "PIN1, PIN2, PIN3, PIN4, PIN5, PIN6, PIN7", "pins_c": "E", "outs": "IDD_H (#1) ↔ IDD_H\nISS_H (#2) ↔ ISS_H\nIBLT_H (#3) ↔ IBLT_H\nIBLC_H (#4) ↔ IBLC_H\nIWL_H (#5) ↔ IWL_H\nIPW_H (#6) ↔ IPW_H\nIRBL_H (#7) ↔ IRBL_H\nISTBY_H_R (#8) ↔ (신규 없음)\nISTBY_H (#9) ↔ (신규 없음)\nIDD_L (#10) ↔ IDD_L\nISS_L (#11) ↔ ISS_L\nIBLT_L (#12) ↔ IBLT_L\nIBLC_L (#13) ↔ IBLC_L\nIWL_L (#14) ↔ IWL_L\nIPW_L (#15) ↔ IPW_L\nIRBL_L (#16) ↔ IRBL_L\nISTBY_L_R (#17) ↔ (신규 없음)\nISTBY_L (#18) ↔ (신규 없음)", "outs_c": "E"}, {"type": "POWER_GATE", "item": "ISTBY_PG", "alg": "P9K_M_4fvmi1_perpin_force", "alg_c": "F", "bias": "Istby_PG.XV", "bias_c": "F", "cond": "Istby_PG.XV", "cond_c": "F", "args": "V2 | d(vdd,1.2) | V\nV4 | d(vdd,1.2) | V", "args_c": "E", "params": "MeasTerm = (기본값 없음)\nV2 = (기본값 없음) V\nV4 = (기본값 없음) V\nTdelay = 0.001 s (고정)", "params_c": "F", "pins": "PIN1 = VDD\nPIN2 = VSS\nPIN3 = PW\nPIN4 = NW", "pinkeys": "PIN1, PIN2, PIN3, PIN4", "pins_c": "E", "outs": "IDD_PG (#1) ↔ IDD_PG\nINW_PG (#1) ↔ INW_PG\nIPW_PG (#1) ↔ IPW_PG\nISS_PG (#1) ↔ ISS_PG", "outs_c": "F"}, {"type": "CBCM", "item": "CBCM", "alg": "P9K_M_cbcm1", "alg_c": "F", "bias": "CBCM1.XV", "bias_c": "F", "cond": "CBCM1.XV", "cond_c": "F", "args": "V1 | d(vdd,0.75) | V", "args_c": "E", "params": "Factor = (기본값 없음)  ← $F1\nV1 = 0.3 V  ← B_PIN1_1\nTdelay = 0.001 s (고정)", "params_c": "F", "pins": "PIN1 = MEAS\nPIN2 = REF\nPIN3 = CLK1\nPIN4 = CLK2", "pinkeys": "PIN1, PIN2, PIN3, PIN4", "pins_c": "E", "outs": "IM1 (#1) ↔ IM1\nIM2 (#2) ↔ IM2\nCBCAP (#3) ↔ CBCAP", "outs_c": "F"}, {"type": "CBCM_6PAD", "item": "CBCM_6PAD", "alg": "P9K_M_cbcm2abs", "alg_c": "F", "bias": "CBCM_6PAD_1M\n+CBCM_6PAD_600K\n+CBCM_VDDA0_1M\n+CBCM_VDDA0_600K", "bias_c": "E", "cond": "CBCM_6PAD_1M", "cond_c": "F", "args": "(인자 없음)", "args_c": "F", "params": "Factor = (기본값 없음)  ← $F1\nTdelay = 1E-3 s (고정)\nV1 = 0.75 V (고정)\nV5 = 0.75 V (고정)\nV6 = 0.75 V (고정)", "params_c": "F", "pins": "PIN1 = MEAS\nPIN2 = CLK1\nPIN3 = CLK2\nPIN4 = REF\nPIN5 = AUX1\nPIN6 = AUX2", "pinkeys": "PIN1, PIN2, PIN3, PIN4, PIN5, PIN6", "pins_c": "E", "outs": "IM1 (#1) ↔ IM1\nIM2 (#2) ↔ IM2\nCB2 (#3) ↔ (신규 없음)", "outs_c": "E"}, {"type": "ROSC", "item": "FREQ", "alg": "P9K_M_ro_freq5", "alg_c": "F", "bias": "RO1.XV", "bias_c": "F", "cond": "RO1.XV", "cond_c": "F", "args": "arg1 | 0.15 | \nNstage | 5 | \nV2 | d(vdd,0.7) | V\nV4 | d(vdd,0.7) | V\nV5 | d(vdd,0.7) + 0.1 | V", "args_c": "E", "params": "Nstage = 1.0\nV2 = (기본값 없음) V\nV4 = (기본값 없음) V\nV5 = (기본값 없음) V\nTdelay = 0.001 s (고정)", "params_c": "F", "pins": "PIN1 = VDD\nPIN2 = EN\nPIN3 = OSC_OUT\nPIN4 = SUP_A\nPIN5 = SUP_B", "pinkeys": "PIN1, PIN2, PIN3, PIN4, PIN5", "pins_c": "E", "outs": "FREQ (#1) ↔ FREQ\nIDDQ (#4) ↔ IDDQ\nIDDA (#5) ↔ IDDA\nIDRIVE (#6) ↔ IDRIVE\nACREFF (#7) ↔ ACREFF\nCEFF (#8) ↔ CEFF", "outs_c": "F"}, {"type": "INV_CHAIN", "item": "HOLD", "alg": "P9K_M_mpiv1_rev1", "alg_c": "F", "bias": "INV_chains_HOL_000A\n+INV_chains_HOL_000B\n+INV_chains_HOL_000C\n+INV_chains_HOL_001A\n+INV_chains_HOL_001B\n+INV_chains_HOL_001C", "bias_c": "E", "cond": "INV_chains_HOL_001A", "cond_c": "F", "args": "", "args_c": "확인 필요", "params": "M1 = (기본값 없음)  ← B_PIN1_1\nM2 = (기본값 없음)  ← B_PIN2_1\nMeasTerm = (기본값 없음)  ← \"P1\"\nTdelay = 0.001 s (고정)", "params_c": "F", "pins": "", "pinkeys": "", "pins_c": "확인 필요", "outs": "IDDA_13 (#1) ↔ IDDA_13\nVOUT_13 (#1) ↔ VOUT_13\nIDDA_14 (#1) ↔ IDDA_14\nVOUT_14 (#1) ↔ VOUT_14\nIDDA_15 (#1) ↔ IDDA_15\nVOUT_15 (#1) ↔ VOUT_15\nIDDA_16 (#1) ↔ IDDA_16\nVOUT_16 (#1) ↔ VOUT_16\nIDDA_17 (#1) ↔ IDDA_17\nVOUT_17 (#1) ↔ VOUT_17\nIDDA_18 (#1) ↔ IDDA_18\nVOUT_18 (#1) ↔ VOUT_18\nIDDA_19 (#1) ↔ IDDA_19\nVOUT_19 (#1) ↔ VOUT_19\nIDDA_20 (#1) ↔ IDDA_20\nVOUT_20 (#1) ↔ VOUT_20\n(legacy 없음) ↔ IDDA_21\n(legacy 없음) ↔ IDDA_22\n(legacy 없음) ↔ IDDA_23\n(legacy 없음) ↔ IDDA_24\n(legacy 없음) ↔ IDDA_25\n(legacy 없음) ↔ IDDA_26\n(legacy 없음) ↔ IDDA_27\n(legacy 없음) ↔ IDDA_28\n(legacy 없음) ↔ VOUT_21\n(legacy 없음) ↔ VOUT_22\n(legacy 없음) ↔ VOUT_23\n(legacy 없음) ↔ VOUT_24\n(legacy 없음) ↔ VOUT_25\n(legacy 없음) ↔ VOUT_26\n(legacy 없음) ↔ VOUT_27\n(legacy 없음) ↔ VOUT_28\n(legacy 없음) ↔ IDDA_29\n(legacy 없음) ↔ IDDA_30\n(legacy 없음) ↔ IDDA_35\n(legacy 없음) ↔ IDDA_40\n(legacy 없음) ↔ IDDA_45\n(legacy 없음) ↔ IDDA_50\n(legacy 없음) ↔ IDDA_55\n(legacy 없음) ↔ IDDA_60\n(legacy 없음) ↔ VOUT_29\n(legacy 없음) ↔ VOUT_30\n(legacy 없음) ↔ VOUT_35\n(legacy 없음) ↔ VOUT_40\n(legacy 없음) ↔ VOUT_45\n(legacy 없음) ↔ VOUT_50\n(legacy 없음) ↔ VOUT_55\n(legacy 없음) ↔ VOUT_60", "outs_c": "E"}], "names": ["BTI1.XV", "BVSP1.XA", "CAP1.XMV", "CAP2.XMV", "CAP2.XVM", "CBCM1.XV", "CBCM_6PAD_1M", "CBCM_6PAD_600K", "CBCM_VDDA0_1M", "CBCM_VDDA0_600K", "CPT", "IEFF1.XV", "IGINV1.XV", "INV_chains_HOL_000A", "INV_chains_HOL_000B", "INV_chains_HOL_000C", "INV_chains_HOL_001A", "INV_chains_HOL_001B", "INV_chains_HOL_001C", "IOD.NXV", "IOD.PXV", "IODL1.Nm0p8", "IODL1.Pm0p8", "IODL1A.NXV", "IODL1A.PXV", "IOFF1.XV", "ION1.XV", "IRD_OV.N0p75", "IRD_UD.N0p75", "ISTBY1.XV", "ISTBY2.XV", "ISTBYTPW.N0p72", "ISTBYTPW.N0p75", "IVCURVE1.XVS", "Istby_PG.XV", "LEAK1.XVL", "LEAK1.XVM", "LUP5.TEST", "LUP6_OV", "LUPCURVE.XVS", "N.VRS_BTI", "P.VRS_BTI", "PCHKLKG.XVM", "PCHKRES.XVM", "PNP3_X", "RO1.XV", "RS2T1.XV", "RS2T2.XV", "RS2T3.XV", "RS4T2.XV", "SILCVBD1.N0p7", "SILCVBD1.P0p7", "SNM1.XV", "SS1.N0p7", "SS1.N0p75", "SS1.P0p7", "SS1.P0p75", "STAIRVBD1.N1p8HY", "STAIRVBD4N.N1p0", "STAIRVBD5N.N1p0", "VTS1SM.PX100N", "VTS1SM.PX10N", "VTS1SM.X100N", "VTS1SM.X10N", "WRM1.XV", "WRM3.N0p75", "WRM4.N0p75"]}};</script>
+<script>
+(function(){
+  var D = window.DATA, KEY = 'testplan_v9';
+  var S = {types: [], items: [], duts: [], leg: []}, uid = 1, sel = {t: -1, i: -1, d: -1}, filter = '', PLAN = null;
+  var TF = ['type','pin_order','optional_pins','pin_keys','default_items','subtypes','polarity'];
+  var IF = ['type','item','alias','item_pins','pin_keys','family','required_specs','optional_specs','spec_template','spec_units','output_mapping','params'];
+  var DF = ['module','dut','group','type','subtype','polarity','items','spec'];
+  var TREQ = ['type'], IREQ = ['type','item','family'];
+  var REF = {}; D.ref.forEach(function(r){ REF[r.family] = r; });
+  var LEG = {}; D.legacy.forEach(function(r){ LEG['legacy:' + r.condition_id] = r; });
+  function clone(o){ return JSON.parse(JSON.stringify(o)); }
+  function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function letter(i){ var s=''; i++; while(i){ var r=(i-1)%26; s=String.fromCharCode(65+r)+s; i=Math.floor((i-1)/26);} return s; }
+  function pad(n){ return (n < 10 ? '0' : '') + n; }
+  function split(s){ return String(s || '').split(',').map(function(x){ return x.trim(); }).filter(Boolean); }
+  function uniq(a){ var s = {}, o = []; a.forEach(function(k){ if (!s[k]) { s[k] = 1; o.push(k); } }); return o; }
+  function $(id){ return document.getElementById(id); }
+  // ---------- seed / load / save
+  function mkT(s){ var r = {_id: uid++, memo: s.memo || '', _n: {}}; TF.forEach(function(f){ r[f] = s[f] || ''; if ((s._conf || {})[f] === 'N') r._n[f] = 1; }); r._tp = r.type; return r; }
+  function mkI(s){ var r = {_id: uid++, memo: s.memo || '', _n: {}}; IF.forEach(function(f){ r[f] = s[f] || ''; if ((s._conf || {})[f] === 'N') r._n[f] = 1; }); return r; }
+  function mkD(s){ var r = {_id: uid++}; DF.forEach(function(f){ r[f] = s[f] || ''; }); r.pins = (s.pins || []).slice(); r.sv = {}; var sp0 = parseKV(r.spec); Object.keys(sp0).forEach(function(k){ r.sv[k] = sp0[k]; }); if ((r.polarity || '').trim()) r.sv.polarity = r.polarity.trim(); return r; }
+  function seed(){ S.types = D.types.map(mkT); S.items = D.items.map(mkI); S.duts = D.duts.map(mkD); S.leg = D.leg7.rows.map(mkL); }
+  function save(){
+    try { localStorage.setItem(KEY, JSON.stringify({v: 9, types: S.types, items: S.items, duts: S.duts, leg: S.leg})); $('saved').textContent = '자동 저장됨 ' + new Date().toLocaleTimeString('ko-KR', {hour12:false}); }
+    catch(e) { $('saved').textContent = '자동 저장 불가'; }
+  }
+  function normDut(d){
+    if (!d.sv || typeof d.sv !== 'object') { d.sv = {}; var sp0 = parseKV(d.spec); Object.keys(sp0).forEach(function(k){ d.sv[k] = sp0[k]; }); if ((d.polarity || '').trim()) d.sv.polarity = String(d.polarity).trim(); }
+    var t = (d.type || '').trim(), po = polOpts(t);
+    if (po.length && !String(d.sv.polarity || '').trim()) d.sv.polarity = po[0];
+  }
+  function takeState(st, v){ return !!(st && st.v === v && Array.isArray(st.leg) && Array.isArray(st.types) && Array.isArray(st.items) && Array.isArray(st.duts) && st.types.length); }
+  function load(){
+    try { var st = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (takeState(st, 9)) { S.types = st.types; S.items = st.items; S.duts = st.duts; S.leg = st.leg; S.types.concat(S.items, S.duts, S.leg).forEach(function(r){ r._id = uid++; }); S.duts.forEach(normDut); return; } } catch(e) {}
+    try { var s8 = JSON.parse(localStorage.getItem('testplan_v8') || 'null');
+      if (takeState(s8, 8)) { S.types = s8.types; S.items = s8.items; S.duts = s8.duts; S.leg = s8.leg; S.types.concat(S.items, S.duts, S.leg).forEach(function(r){ r._id = uid++; }); S.duts.forEach(normDut); return; } } catch(e) {}
+    try { var s7 = JSON.parse(localStorage.getItem('testplan_v7') || 'null');
+      if (takeState(s7, 7)) { S.types = s7.types; S.items = s7.items; S.duts = s7.duts; S.leg = s7.leg; S.types.concat(S.items, S.duts, S.leg).forEach(function(r){ r._id = uid++; }); S.duts.forEach(normDut); return; } } catch(e) {}
+    seed();
+  }
+  // ---------- lookups
+  function typeDef(t){ t = (t || '').trim(); for (var i = 0; i < S.types.length; i++) if ((S.types[i].type || '').trim() === t) return S.types[i]; return null; }
+  function typeNames(){ return uniq(S.types.map(function(r){ return (r.type || '').trim(); }).filter(Boolean)); }
+  function itemsOf(t){ t = (t || '').trim(); return S.items.filter(function(r){ return (r.type || '').trim() === t && (r.item || '').trim(); }); }
+  function slotsOf(t){ var d = typeDef(t); return d ? split(d.pin_order).concat(split(d.optional_pins)) : []; }
+  function nReq(t){ var d = typeDef(t); return d ? split(d.pin_order).length : 0; }
+  function algOf(f){ if (!f) return ''; if (REF[f]) return REF[f].algorithm_id; if (LEG[f]) return LEG[f].legacy_algorithm_id; return ''; }
+  function sdkOf(f){ var a = algOf(f); return D.algmap[a] || a; }
+  function keysOf(f){ if (!f) return []; if (REF[f]) return REF[f].source_keys; if (LEG[f]) return LEG[f].source_keys; return []; }
+  function pills(f){ return uniq(keysOf(f)).map(function(k){ return '<span class="pill on">' + esc(k) + '</span>'; }).join(''); }
+  function parseKV(s){ var o = {}; String(s || '').split(/[;\n]/).forEach(function(p){ var i = p.indexOf('='); if (i > 0) { var k = p.slice(0, i).trim(), v = p.slice(i + 1).trim(); if (k) o[k] = v; } }); return o; }
+  function specKeys(t){
+    var req = []; itemsOf(t).forEach(function(i){ split(i.required_specs).forEach(function(k){ if (k !== 'polarity' && req.indexOf(k) < 0) req.push(k); }); });
+    return req;
+  }
+  var DUM = {i_comp:'0.001', vstart:'0', vstep:'0.1', vstop:'2'};
+  function specDefault(t){
+    var tpl = {}; itemsOf(t).forEach(function(i){ var o = parseKV(i.spec_template); Object.keys(o).forEach(function(k){ if (!(k in tpl)) tpl[k] = o[k]; }); });
+    return specKeys(t).map(function(k){ return k + '=' + (k in tpl ? tpl[k] : (k in DUM ? DUM[k] : '1')); }).join('; ');
+  }
+  function svOf(d){ if (!d.sv || typeof d.sv !== 'object') normDut(d); return d.sv; }
+  function specText(d){ var sv = svOf(d); return Object.keys(sv).filter(function(k){ return k !== 'polarity' && String(sv[k] == null ? '' : sv[k]).trim() !== ''; }).map(function(k){ return k + '=' + String(sv[k]).trim(); }).join('; '); }
+  function polOf(d){ return String(svOf(d).polarity == null ? '' : svOf(d).polarity).trim(); }
+  function unitMap(t){
+    var u = {};
+    itemsOf(t).forEach(function(i){ String(i.spec_units || '').split(',').forEach(function(p){ var j = p.indexOf(':'); if (j < 0) return; var un = p.slice(j + 1).trim(); p.slice(0, j).split('/').forEach(function(n){ n = n.trim(); if (n && un && !u[n]) u[n] = un; }); }); });
+    return u;
+  }
+  function specFields(d){
+    var t = (d.type || '').trim(), want = split(d.items), its = itemsOf(t).filter(function(i){ return want.indexOf(i.item.trim()) >= 0; });
+    var req = [], opt = [];
+    its.forEach(function(i){ split(i.required_specs).forEach(function(k){ if (k !== 'polarity' && req.indexOf(k) < 0) req.push(k); }); });
+    its.forEach(function(i){ split(i.optional_specs).forEach(function(k){ if (k !== 'polarity' && req.indexOf(k) < 0 && opt.indexOf(k) < 0) opt.push(k); }); });
+    var um = unitMap(t), out = [];
+    if (polOpts(t).length) out.push({name: 'polarity', req: true, unit: ''});
+    req.forEach(function(k){ out.push({name: k, req: true, unit: um[k] || ''}); });
+    opt.forEach(function(k){ out.push({name: k, req: false, unit: um[k] || ''}); });
+    return out;
+  }
+  function specLabel(f){ return f.name + (f.unit ? ' (' + f.unit + ')' : ''); }
+  function fillDefaults(d){
+    var sv = svOf(d), t = (d.type || '').trim();
+    specKeys(t).forEach(function(k){
+      if (String(sv[k] == null ? '' : sv[k]).trim() !== '') return;
+      var tpl = {}; itemsOf(t).forEach(function(i){ var o = parseKV(i.spec_template); Object.keys(o).forEach(function(x){ if (!(x in tpl)) tpl[x] = o[x]; }); });
+      sv[k] = (k in tpl ? tpl[k] : (k in DUM ? DUM[k] : '1'));
+    });
+    var po = polOpts(t); if (po.length && po.indexOf(String(sv.polarity || '').trim()) < 0) sv.polarity = po[0];
+  }
+  function polOpts(t){ var d = typeDef(t); return d ? split((d.polarity || '').replace(/\//g, ',')) : []; }
+  function subOpts(t){ var d = typeDef(t); return ['DEFAULT'].concat(d ? split(d.subtypes) : []); }
+  // ---------- resolution engine
+  function r12(x){ return Number(Number(x).toPrecision(12)); }
+  function num(v){ var n = Number(v); return (String(v).trim() !== '' && isFinite(n)) ? n : null; }
+  function evalExpr(expr, vars){
+    if (!/^[\w\s.+\-*\/()]*$/.test(expr)) throw new Error('식 오류');
+    var names = Object.keys(vars), vals = names.map(function(k){ return vars[k]; });
+    var f = Function.apply(null, names.concat(['return (' + expr + ');']));
+    var v = f.apply(null, vals);
+    if (typeof v !== 'number' || !isFinite(v)) throw new Error('식 오류');
+    return v;
+  }
+  function parseParams(text){
+    var out = [];
+    String(text || '').split('\n').forEach(function(l){
+      l = l.trim(); if (!l) return;
+      var p = l.split('|').map(function(x){ return x.trim(); });
+      if (p[0] === 'PACK' && p.length >= 3) out.push({pack: p[1], members: split(p[2])});
+      else if (p.length >= 4) out.push({name: p[0], owner: p[1], type: p[2], def: p.slice(3).join('|')});
+    });
+    return out;
+  }
+  function typed(ptype, v){
+    if (ptype === 'REAL') return r12(v);
+    if (ptype === 'INTEGER') return Math.round(v);
+    if (ptype === 'NUM_STRING') { var s = String(r12(v)); return s === '-0' ? '0' : s; }
+    return String(v);
+  }
+  function outName(dut, code, group){ return group === 'DEFAULT' ? dut + '~' + code : dut + '~' + code + '_' + group; }
+  function validPin(p){ return /^[1-9]\d*(_[1-9]\d*)*$/.test(p); }
+  function buildPlan(){
+    var rows = [], dutInfo = [], seen = {}, outNames = {};
+    S.duts.forEach(function(d, di){
+      var errs = [], warns = [];
+      var module = (d.module || '').trim(), dut = (d.dut || '').trim(), group = (d.group || '').trim() || 'DEFAULT', t = (d.type || '').trim();
+      if (!module) errs.push('module 없음');
+      if (!dut) errs.push('DUT 이름 없음');
+      if (/~/.test(dut) || /~/.test(module) || /~/.test(group)) errs.push('이름에 ~ 가 들어감');
+      if (/[\u0060\r\n]/.test(dut + module + group)) errs.push('이름에 backtick/줄바꿈');
+      var dk = module + '\u0000' + dut + '\u0000' + group;
+      if (dut) { if (seen[dk]) errs.push('같은 module·DUT·group 중복'); seen[dk] = 1; }
+      var td = typeDef(t);
+      var slots = slotsOf(t), req = nReq(t), pinOk = true;
+      if (!t) errs.push('type 미정');
+      else if (!td) errs.push('type 미정의 (' + t + ')');
+      else {
+        if (!req) warns.push('type의 pin_order 미정 (확인 필요)');
+        for (var i = 0; i < slots.length; i++) {
+          var pv = (d.pins[i] || '').trim();
+          if (i < req && !pv) { errs.push('핀 미입력 (' + slots[i] + ')'); pinOk = false; }
+          else if (pv && !validPin(pv)) { errs.push('핀 형식 오류 (' + slots[i] + '=' + pv + ')'); pinOk = false; }
+        }
+        var used = {}; slots.forEach(function(s, i){ (d.pins[i] || '').trim().split('_').forEach(function(x){ if (x) { if (used[x]) { if (errs.indexOf('핀 번호 중복') < 0) errs.push('핀 번호 중복'); } used[x] = 1; } }); });
+        var pol = polOf(d), po = polOpts(t);
+        if (po.length && po.indexOf(pol) < 0) errs.push('polarity 선택 필요');
+        var sp = parseKV(specText(d));
+        var miss = specFields(d).filter(function(f){ return f.req && f.name !== 'polarity' && String(svOf(d)[f.name] == null ? '' : svOf(d)[f.name]).trim() === ''; }).map(function(f){ return f.name; });
+        if (miss.length) errs.push('스펙 미입력: ' + miss.join(','));
+        if (subOpts(t).indexOf((d.subtype || '').trim() || 'DEFAULT') < 0) errs.push('subtype 미정의 (' + d.subtype + ')');
+      }
+      dutInfo[di] = {errs: errs, warns: warns, n: 0};
+      if (!td) { rows.push({_dutIdx: di, _bad: true, item_key: module + '.' + dut + '.' + group + '.', module: module, dut: dut, group: group, dut_type: t, subtype: d.subtype, meas_code: '', _errs: errs.slice(), _warns: []}); return; }
+      var sp2 = parseKV(specText(d)), vars = {};
+      Object.keys(sp2).forEach(function(k){ var n = num(sp2[k]); if (n !== null && /^[A-Za-z_]\w*$/.test(k)) vars[k.toLowerCase()] = n; });
+      if ('width' in vars) vars.w = vars.width; if ('length' in vars) vars.l = vars.length; if ('num' in vars) vars.nf = vars.num;
+      vars.sign = polOf(d) === 'P' ? -1 : 1;
+      var sub = (d.subtype || '').trim() || 'DEFAULT';
+      var want = split(d.items), its = itemsOf(t), have = {};
+      its.forEach(function(it){ have[it.item.trim()] = 1; });
+      var list = its.filter(function(it){ return want.indexOf(it.item.trim()) >= 0; });
+      var unknown = want.filter(function(w){ return !have[w]; });
+      unknown.forEach(function(u){ rows.push({_dutIdx: di, _bad: true, item_key: module + '.' + dut + '.' + group + '.' + u, module: module, dut: dut, group: group, dut_type: t, subtype: sub, meas_code: u, _errs: errs.concat(['항목 미정의: ' + u]), _warns: []}); });
+      list.forEach(function(it){
+        var re = errs.slice(), rw = warns.slice(), rn = [], item = it.item.trim();
+        var ipins = split(it.item_pins), pks = split(it.pin_keys), rv = {}, owners = {};
+        if (ipins.length !== pks.length) re.push('기준정보: item_pins와 pin_keys 개수가 다름');
+        ipins.forEach(function(nm, k){
+          var si = slots.indexOf(nm);
+          if (si < 0) { re.push('핀 이름 불일치: ' + nm); return; }
+          var val = (d.pins[si] || '').trim();
+          if (!val) { if (si >= req && re.indexOf('핀 미입력 (' + nm + ')') < 0) re.push('핀 미입력 (' + nm + ')'); return; }
+          if (pks[k]) rv[pks[k]] = val.replace(/_/g, ' ');
+        });
+        var plist = parseParams(it.params), noParams = !plist.length;
+        if (noParams) { Object.keys(sp2).forEach(function(k){ var n = num(sp2[k]); rv[k] = n === null ? sp2[k] : n; owners[k] = 'device'; }); if (polOf(d)) { rv.polarity = polOf(d); owners.polarity = 'device'; } rn.push('인자 정의 없음'); }
+        else {
+          var packed = {}; plist.forEach(function(p){ if (p.pack) p.members.forEach(function(m){ packed[m] = 1; }); });
+          var pdef = {}; plist.forEach(function(p){ if (p.name) pdef[p.name] = p; });
+          var ov = (((D.subt[t] || {})[sub] || {}).param_defaults) || {};
+          var vals = {};
+          function calc(p){
+            var def = p.def, o = ov[item + '.' + p.name]; if (o !== undefined) def = o;
+            if (p.type === 'STRING') return def;
+            var n = num(def); if (n !== null) return n;
+            return evalExpr(def, vars);
+          }
+          plist.forEach(function(p){
+            try {
+              if (p.pack) {
+                var parts = p.members.map(function(m){ var q = pdef[m]; if (!q) throw new Error('없는 인자 ' + m); return String(typed(q.type, calc(q))); });
+                rv[p.pack] = parts.join(','); owners[p.pack] = 'device';
+              } else if (!packed[p.name]) { rv[p.name] = typed(p.type, calc(p)); if (p.type !== 'STRING' && p.type !== 'NUM_STRING') rv[p.name] = rv[p.name]; owners[p.name] = p.owner; }
+            } catch(e) { re.push('인자 계산 실패: ' + (p.name || p.pack) + ' (' + e.message + ')'); }
+          });
+        }
+        var outs = [];
+        String(it.output_mapping || '').split(/[;,]/).forEach(function(x){
+          var i = x.indexOf('='); if (i < 1) return;
+          var code = x.slice(0, i).trim(), sk = x.slice(i + 1).trim();
+          var nm = outName(dut, code, group);
+          if (/[\u0060\r\n]/.test(nm)) re.push('출력 이름에 backtick/줄바꿈');
+          if (new TextEncoder().encode(nm).length > 255) re.push('출력 이름 255 bytes 초과');
+          outs.push({code: code, name: nm, source_key: sk, enabled: true});
+        });
+        if (!outs.length) re.push('출력(CODE 매핑) 없음');
+        if (!it.family) re.push('family 없음');
+        var row = {_dutIdx: di, item_key: module + '.' + dut + '.' + group + '.' + item, module: module, dut: dut, group: group, dut_type: t, subtype: sub === 'DEFAULT' ? null : sub, _sub: sub, _vars: vars, _type: t, _pol: polOf(d), _ipins: ipins, _pinv: ipins.map(function(nm){ var si = slots.indexOf(nm); return si < 0 ? '' : (d.pins[si] || '').trim(); }),
+          meas_code: item, sdk_algorithm: sdkOf(it.family), outputs: outs, resolved_values: rv, param_owners: owners, _errs: uniq(re), _warns: uniq(rw), _notes: rn, _pinkeys: pks, _noParams: noParams};
+        rows.push(row);
+      });
+    });
+    rows.forEach(function(r, i){ r.seq = i + 1; });
+    rows.forEach(function(r){ if (r._errs.length) dutInfo[r._dutIdx].n++; });
+    return {rows: rows, dutInfo: dutInfo};
+  }
+  // ---------- generic field renderers
+  function fld(r, f, ph){
+    var short = {type:1,item:1,module:1,dut:1,group:1};
+    ph = ph ? ' placeholder="' + ph + '"' : '';
+    if (short[f]) return '<input data-id="' + r._id + '" data-f="' + f + '" value="' + esc(r[f]) + '"' + ph + '>';
+    return '<textarea data-id="' + r._id + '" data-f="' + f + '" rows="1"' + ph + '>' + esc(r[f]) + '</textarea>';
+  }
+  function yellow(r, f, REQ){ return !!(!(r[f] || '').trim() && (REQ.indexOf(f) >= 0 || (r._n && r._n[f]))); }
+  function autosize(){ document.querySelectorAll('.pane.on textarea').forEach(function(t){ t.style.height = 'auto'; t.style.height = Math.min(Math.max(t.scrollHeight + 2, 30), 130) + 'px'; }); }
+  // ---------- tab1 : DUT input
+  function selHtml(r, f, opts, cur){
+    var h = '<select data-id="' + r._id + '" data-f="' + f + '">';
+    opts.forEach(function(o){ h += '<option value="' + esc(o[0]) + '"' + (cur === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; });
+    return h + '</select>';
+  }
+  function renderDuts(){
+    var types = typeNames();
+    var h = '<table class="xl" id="tbl-d"><thead><tr><th class="rn fix0">#</th><th>module</th><th class="fix1x">DUT 이름</th><th>group</th><th>type</th><th>subtype</th><th>핀 번호 배정 (type의 pin_order 순서)</th><th>스펙 값 (type·측정 항목이 쓰는 스펙)</th><th>측정 항목 (켜고 끄기)</th><th>상태</th></tr></thead><tbody>';
+    S.duts.forEach(function(d, idx){
+      var t = (d.type || '').trim(), td = typeDef(t), slots = slotsOf(t), req = nReq(t);
+      h += '<tr data-idx="' + idx + '"><td class="rn selc">' + (idx + 1) + '</td>';
+      h += '<td class="ed" data-f="module">' + fld(d, 'module') + '</td>';
+      h += '<td class="ed fix1x" data-f="dut">' + fld(d, 'dut') + '</td>';
+      h += '<td class="ed" data-f="group">' + fld(d, 'group', 'DEFAULT') + '</td>';
+      var topts = [['', '(선택)']].concat(types.map(function(x){ return [x, x]; })); if (t && types.indexOf(t) < 0) topts.push([t, t + ' (정의 없음)']);
+      h += '<td class="ed" data-f="type">' + selHtml(d, 'type', topts, t) + '</td>';
+      h += '<td class="ed" data-f="subtype">' + selHtml(d, 'subtype', subOpts(t).map(function(x){ return [x, x]; }), (d.subtype || 'DEFAULT')) + '</td>';
+      h += '<td class="pins" data-f="pins">';
+      if (!td) h += '<span class="nil">type을 먼저 고르세요</span>';
+      else if (!slots.length) h += '<input class="pin1" data-id="' + d._id + '" data-pin="0" value="' + esc(d.pins[0] || '') + '" placeholder="pin_order 미정"> <span class="nil">확인 필요</span>';
+      else slots.forEach(function(s, i){ h += '<label class="pn' + (i >= req ? ' opt' : '') + '"><span>' + esc(s) + '' + '</span><input data-id="' + d._id + '" data-pin="' + i + '" value="' + esc(d.pins[i] || '') + '"></label>'; });
+      h += '</td>';
+      h += '<td class="specs" data-f="specs">';
+      if (!td) h += '<span class="nil">type을 먼저 고르세요</span>';
+      else {
+        var sfs = specFields(d), sv = svOf(d);
+        if (!sfs.length) h += '<span class="nil">-</span>';
+        sfs.forEach(function(f){
+          var cur = String(sv[f.name] == null ? '' : sv[f.name]).trim();
+          h += '<label class="pn' + (f.req ? ' req' : ' opt') + '"><span>' + esc(specLabel(f)) + '</span>';
+          if (f.name === 'polarity') {
+            h += '<select data-id="' + d._id + '" data-spec="polarity"><option value="">(선택)</option>' + polOpts(t).map(function(x){ return '<option value="' + esc(x) + '"' + (cur === x ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select>';
+          } else h += '<input data-id="' + d._id + '" data-spec="' + esc(f.name) + '" value="' + esc(cur) + '">';
+          h += '</label>';
+        });
+      }
+      h += '</td>';
+      var want = split(d.items), its = itemsOf(t).map(function(x){ return x.item.trim(); });
+      h += '<td class="its" data-f="items">';
+      its.forEach(function(x){ h += '<span class="ci' + (want.indexOf(x) >= 0 ? ' on' : '') + '" data-id="' + d._id + '" data-it="' + esc(x) + '">' + esc(x) + '</span>'; });
+      want.filter(function(x){ return its.indexOf(x) < 0; }).forEach(function(x){ h += '<span class="ci on bad" data-id="' + d._id + '" data-it="' + esc(x) + '">' + esc(x) + '</span>'; });
+      h += '</td>';
+      h += '<td class="stc"></td></tr>';
+    });
+    $('wrapD').innerHTML = h + '</tbody></table>';
+    recalc();
+  }
+  // ---------- tab2 : type defs + items
+  function renderTypes(){
+    var h = '<table class="xl" id="tbl-t"><thead><tr><th class="rn fix0">#</th><th class="fix1x">type</th><th>pin_order (필수 핀, 순서)</th><th>optional_pins</th><th>pin_keys</th><th>default_items</th><th>subtype 목록 (DEFAULT 외)</th><th>polarity</th><th>항목 수</th></tr></thead><tbody>';
+    S.types.forEach(function(r, idx){
+      h += '<tr data-idx="' + idx + '"><td class="rn selc">' + (idx + 1) + '</td>';
+      TF.forEach(function(f){ h += '<td class="ed' + (f === 'type' ? ' fix1x' : '') + '" data-f="' + f + '">' + fld(r, f) + '</td>'; });
+      h += '<td class="cntc"></td></tr>';
+    });
+    $('wrapT').innerHTML = h + '</tbody></table>';
+  }
+  function famOptions(cur){
+    var h = '<option value="">(선택)</option><optgroup label="release family (37)">';
+    D.ref.forEach(function(r){ h += '<option value="' + esc(r.family) + '"' + (cur === r.family ? ' selected' : '') + '>' + esc(r.family) + ' · ' + esc(r.algorithm_id) + '</option>'; });
+    h += '</optgroup>';
+    D.legacy.forEach(function(r){ var v = 'legacy:' + r.condition_id; h += '<option value="' + esc(v) + '"' + (cur === v ? ' selected' : '') + '>' + esc(r.condition_id) + ' · ' + esc(r.legacy_algorithm_id) + '</option>'; });
+    return h + '</optgroup>';
+  }
+  function renderItems(){
+    var types = typeNames();
+    var h = '<table class="xl" id="tbl-i"><thead><tr><th class="rn fix0">#</th><th class="fix1x">type</th><th>항목</th><th>alias</th><th>item_pins</th><th>pin_keys</th><th>family</th><th>algorithm</th><th>algorithm (SDK 이름)</th><th>required_specs</th><th>optional_specs</th><th>spec_template</th><th>spec_units</th><th>출력 키</th><th>CODE 매핑</th><th>인자 정의 (params)</th></tr></thead><tbody>';
+    S.items.forEach(function(r, idx){
+      var t = (r.type || '').trim();
+      h += '<tr data-idx="' + idx + '"><td class="rn selc">' + (idx + 1) + '</td>';
+      var o = '<option value="">(선택)</option>'; types.forEach(function(x){ o += '<option value="' + esc(x) + '"' + (t === x ? ' selected' : '') + '>' + esc(x) + '</option>'; });
+      if (t && types.indexOf(t) < 0) o += '<option value="' + esc(t) + '" selected>' + esc(t) + ' (정의 없음)</option>';
+      h += '<td class="ed fix1x" data-f="type"><select data-id="' + r._id + '" data-f="type">' + o + '</select></td>';
+      ['item','alias','item_pins','pin_keys'].forEach(function(f){ h += '<td class="ed" data-f="' + f + '">' + fld(r, f) + '</td>'; });
+      h += '<td class="ed" data-f="family"><select data-id="' + r._id + '" data-f="family">' + famOptions(r.family) + '</select></td>';
+      h += '<td class="alg"></td><td class="sdk"></td>';
+      ['required_specs','optional_specs','spec_template','spec_units'].forEach(function(f){ h += '<td class="ed" data-f="' + f + '">' + fld(r, f) + '</td>'; });
+      h += '<td class="keys"></td>';
+      ['output_mapping','params'].forEach(function(f){ h += '<td class="ed" data-f="' + f + '">' + fld(r, f) + '</td>'; });
+      h += '</tr>';
+    });
+    $('wrapI').innerHTML = h + '</tbody></table>';
+  }
+  // ---------- tab3 : plan
+  function pinsText(r){ return Object.keys(r.resolved_values || {}).filter(function(k){ return (r._pinkeys || []).indexOf(k) >= 0; }).map(function(k){ return k + '=' + r.resolved_values[k]; }); }
+  function paramsOf(r){ return Object.keys(r.resolved_values || {}).filter(function(k){ return (r._pinkeys || []).indexOf(k) < 0; }); }
+  function renderPlan(){
+    var rows = PLAN.rows;
+    var h = '<table class="xl" id="tbl-p"><thead><tr><th class="rn">seq</th><th>item_key</th><th>dut_type</th><th>subtype</th><th>meas_code</th><th>sdk_algorithm</th><th>핀 (resolved_values의 pin key)</th><th>인자 (resolved_values · owner)</th><th>출력 (name ← source_key)</th><th>상태</th></tr></thead><tbody>';
+    rows.forEach(function(r){
+      var cls = r._errs.length ? ' class="perr"' : (r._warns.length ? ' class="pwarn"' : '');
+      h += '<tr' + cls + ' data-dut="' + esc(r.dut) + '"><td class="rn">' + r.seq + '</td><td class="ro"><b>' + esc(r.item_key) + '</b></td><td class="ro">' + esc(r.dut_type) + '</td><td class="ro">' + esc(r.subtype == null ? 'DEFAULT' : r.subtype) + '</td><td class="ro">' + esc(r.meas_code) + '</td><td class="ro">' + esc(r.sdk_algorithm || '') + '</td>';
+      h += '<td class="ro mono">' + pinsText(r).map(esc).join('<br>') + '</td>';
+      h += '<td class="ro mono">' + paramsOf(r).map(function(k){ return esc(k) + '=' + esc(r.resolved_values[k]) + ' <i>' + (r.param_owners[k] === 'device' ? 'd' : 't') + '</i>'; }).join('<br>') + '</td>';
+      h += '<td class="ro mono">' + (r.outputs || []).map(function(o){ return esc(o.name) + ' ← ' + esc(o.source_key); }).join('<br>') + '</td>';
+      h += '<td class="ro st">' + (r._errs.length ? '<b class="e">오류</b> ' + r._errs.map(esc).join(' · ') : (r._warns.length ? '<b class="w">확인</b> ' + r._warns.map(esc).join(' · ') : '<b class="k">OK</b>' + (r._notes && r._notes.length ? ' <span class="nil">' + r._notes.map(esc).join(' · ') + '</span>' : ''))) + '</td></tr>';
+    });
+    $('wrapP').innerHTML = h + '</tbody></table>';
+  }
+  function recalc(){
+    PLAN = buildPlan();
+    var nerr = PLAN.rows.filter(function(r){ return r._errs.length; }).length, nwarn = PLAN.rows.filter(function(r){ return !r._errs.length && r._warns.length; }).length;
+    var duterr = PLAN.dutInfo.filter(function(x){ return x.errs.length; }).length;
+    $('c-d').textContent = 'DUT ' + S.duts.length; $('c-r').textContent = '플랜 ' + PLAN.rows.length + '행';
+    var e = $('c-e'); e.textContent = '오류 ' + nerr + '행'; e.classList.toggle('bad', nerr > 0);
+    var w = $('c-w'); w.textContent = '확인 필요 ' + nwarn + '행'; w.classList.toggle('warn', nwarn > 0);
+    $('tabn1').textContent = S.duts.length; $('tabn2').textContent = S.types.length + ' · ' + S.items.length; $('tabn3').textContent = PLAN.rows.length;
+    // tab1 status / classes
+    document.querySelectorAll('#tbl-d tbody tr').forEach(function(tr){
+      var i = +tr.dataset.idx, d = S.duts[i], inf = PLAN.dutInfo[i]; if (!inf) return;
+      tr.classList.toggle('sel', i === sel.d);
+      var st = tr.querySelector('td.stc');
+      var rowsN = PLAN.rows.filter(function(r){ return r._dutIdx === i && !r._bad; }).length;
+      st.innerHTML = inf.errs.length ? '<b class="e">오류</b> ' + inf.errs.map(esc).join(' · ') : (inf.warns.length ? '<b class="w">확인</b> ' + inf.warns.map(esc).join(' · ') + ' · ' + rowsN + '행' : '<b class="k">OK</b> ' + rowsN + '행');
+      var dutBad = inf.errs.some(function(x){ return /DUT 이름|이름에|중복 \(|같은 module/.test(x); });
+      var cells = {dut: dutBad, type: inf.errs.some(function(x){ return /^type/.test(x); }), subtype: inf.errs.some(function(x){ return /subtype/.test(x); })};
+      Object.keys(cells).forEach(function(f){ var td = tr.querySelector('td[data-f="' + f + '"]'); if (td) td.classList.toggle('bad', !!cells[f]); });
+      var t = (d.type || '').trim(), req = nReq(t);
+      var sfm = {}; specFields(d).forEach(function(f){ sfm[f.name] = f; });
+      tr.querySelectorAll('[data-spec]').forEach(function(inp){ var f = sfm[inp.dataset.spec]; if (!f) return; var v = inp.value.trim(); inp.classList.toggle('bad', !!(f.req && !v)); });
+      tr.querySelectorAll('input[data-pin]').forEach(function(inp){ var k = +inp.dataset.pin, v = inp.value.trim(); var bad = (k < req && !v) || (v && !validPin(v)) || (!req && !t); inp.classList.toggle('bad', !!bad); inp.classList.toggle('yel', !req && !!t && !v); });
+    });
+    // tab2 classes
+    var tcnt = {}; S.items.forEach(function(r){ var x = (r.type || '').trim(); tcnt[x] = (tcnt[x] || 0) + 1; });
+    var seenT = {}, seenI = {};
+    document.querySelectorAll('#tbl-t tbody tr').forEach(function(tr){
+      var r = S.types[+tr.dataset.idx], t = (r.type || '').trim();
+      var dup = t && (seenT[t] = (seenT[t] || 0) + 1) > 1;
+      tr.classList.toggle('dup', !!dup); tr.classList.toggle('sel', +tr.dataset.idx === sel.t);
+      tr.querySelectorAll('td[data-f]').forEach(function(td){ var f = td.dataset.f; td.classList.toggle('cN', f !== 'memo' && yellow(r, f, TREQ)); });
+      tr.querySelector('td.cntc').textContent = tcnt[t] || 0;
+    });
+    document.querySelectorAll('#tbl-i tbody tr').forEach(function(tr){
+      var r = S.items[+tr.dataset.idx], t = (r.type || '').trim(), it = (r.item || '').trim();
+      var key = t + '\u0000' + it, dup = t && it && (seenI[key] = (seenI[key] || 0) + 1) > 1;
+      tr.classList.toggle('dup', !!dup); tr.classList.toggle('sel', +tr.dataset.idx === sel.i);
+      tr.style.display = (filter && t !== filter) ? 'none' : '';
+      tr.querySelectorAll('td[data-f]').forEach(function(td){ var f = td.dataset.f; td.classList.toggle('cN', f !== 'memo' && yellow(r, f, IREQ)); td.classList.toggle('orph', f === 'type' && !!t && !typeDef(t)); });
+      tr.querySelector('td.alg').textContent = algOf(r.family); tr.querySelector('td.sdk').textContent = r.family ? sdkOf(r.family) : '';
+      tr.querySelector('td.keys').innerHTML = pills(r.family);
+    });
+    var cnts = {}; S.items.forEach(function(r){ var x = (r.type || '').trim(); cnts[x] = (cnts[x] || 0) + 1; });
+    var ch = '<button class="chip' + (filter === '' ? ' on' : '') + '" data-t="">전체 ' + S.items.length + '</button>';
+    typeNames().forEach(function(x){ ch += '<button class="chip' + (filter === x ? ' on' : '') + '" data-t="' + esc(x) + '">' + esc(x) + ' ' + (cnts[x] || 0) + '</button>'; });
+    $('chips').innerHTML = ch;
+    var use = {}; S.items.forEach(function(r){ if (r.family) use[r.family] = (use[r.family] || 0) + 1; });
+    document.querySelectorAll('[data-use]').forEach(function(td){ var n = use[td.dataset.use] || 0; td.textContent = n; td.classList.toggle('zero', n === 0); });
+    var nY = document.querySelectorAll('#p1 td.cN, #p2 td.cN, #p1 input.yel').length;
+    $('c-y').textContent = '노란 칸 ' + nY;
+    renderPlan(); recalcLeg();
+  }
+  // ---------- events
+  function findIn(arr, id){ for (var i = 0; i < arr.length; i++) if (String(arr[i]._id) === String(id)) return arr[i]; return null; }
+  function onDutInput(e){
+    var el = e.target, d = findIn(S.duts, el.dataset.id); if (!d) return;
+    if (el.dataset.pin !== undefined) { d.pins[+el.dataset.pin] = el.value; recalc(); save(); return; }
+    if (el.dataset.spec !== undefined) { svOf(d)[el.dataset.spec] = el.value; recalc(); save(); return; }
+    var f = el.dataset.f; if (!f) return;
+    d[f] = el.value;
+    if (f === 'type') {
+      var t = d.type.trim(), po = polOpts(t), td = typeDef(t);
+      d.subtype = 'DEFAULT';
+      var its = itemsOf(t).map(function(x){ return x.item.trim(); }), di = td ? split(td.default_items).filter(function(x){ return its.indexOf(x) >= 0; }) : [];
+      d.items = (di.length ? di : its).join(','); if (t) fillDefaults(d);
+      var n = slotsOf(t).length; while (d.pins.length < n) d.pins.push(''); d.pins = d.pins.slice(0, Math.max(n, 1));
+      renderDuts(); autosize(); save(); return;
+    }
+    if (f === 'subtype') {
+      var sd = (D.subt[(d.type || '').trim()] || {})[(d.subtype || '').trim()];
+      var its2 = itemsOf(d.type).map(function(x){ return x.item.trim(); }), td2 = typeDef(d.type);
+      var base = sd && sd.default_items ? sd.default_items : (td2 ? split(td2.default_items) : []);
+      base = base.filter(function(x){ return its2.indexOf(x) >= 0; }); d.items = (base.length ? base : its2).join(','); fillDefaults(d);
+      renderDuts(); save(); return;
+    }
+    recalc(); save(); if (el.tagName === 'TEXTAREA') autosize();
+  }
+  $('wrapD').addEventListener('input', onDutInput);
+  $('wrapD').addEventListener('change', function(e){ if (e.target.tagName === 'SELECT') onDutInput(e); });
+  $('wrapD').addEventListener('click', function(e){
+    var c = e.target.closest('.ci');
+    if (c) {
+      var d = findIn(S.duts, c.dataset.id), x = c.dataset.it, want = split(d.items), i = want.indexOf(x);
+      if (i >= 0) want.splice(i, 1); else want.push(x);
+      var order = itemsOf(d.type).map(function(y){ return y.item.trim(); });
+      want.sort(function(a, b){ var ia = order.indexOf(a), ib = order.indexOf(b); return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib); });
+      d.items = want.join(','); fillDefaults(d); renderDuts(); save(); return;
+    }
+    var tr = e.target.closest('tr[data-idx]'); if (tr && e.target.closest('td.rn')) { sel.d = +tr.dataset.idx; recalc(); }
+  });
+  function onTypeInput(e){
+    var el = e.target, r = findIn(S.types, el.dataset.id); if (!r) return;
+    var f = el.dataset.f; r[f] = el.value;
+    if (f === 'type') {
+      var nv = r.type.trim();
+      if (nv && r._tp && nv !== r._tp) { S.items.forEach(function(it){ if ((it.type || '').trim() === r._tp) it.type = nv; }); S.leg.forEach(function(it){ if ((it.type || '').trim() === r._tp) it.type = nv; }); S.duts.forEach(function(d){ if ((d.type || '').trim() === r._tp) d.type = nv; }); }
+      if (nv) r._tp = nv;
+      renderItems(); renderDuts(); renderLeg();
+    } else if (f === 'pin_order' || f === 'optional_pins' || f === 'polarity' || f === 'subtypes' || f === 'default_items') { renderDuts(); }
+    recalc(); save(); if (el.tagName === 'TEXTAREA') autosize();
+  }
+  $('wrapT').addEventListener('input', onTypeInput);
+  $('wrapT').addEventListener('click', function(e){ var tr = e.target.closest('tr[data-idx]'); if (tr && e.target.closest('td.rn')) { sel.t = +tr.dataset.idx; recalc(); } });
+  function onItemInput(e){
+    var el = e.target, r = findIn(S.items, el.dataset.id); if (!r) return;
+    r[el.dataset.f] = el.value;
+    if (el.dataset.f === 'type' || el.dataset.f === 'item') { renderItems(); renderDuts(); }
+    else renderDutsLight();
+    recalc(); save(); if (el.tagName === 'TEXTAREA') autosize();
+  }
+  function renderDutsLight(){ }
+  $('wrapI').addEventListener('input', onItemInput);
+  $('wrapI').addEventListener('change', function(e){ if (e.target.tagName === 'SELECT') onItemInput(e); });
+  $('wrapI').addEventListener('click', function(e){ var tr = e.target.closest('tr[data-idx]'); if (tr && e.target.closest('td.rn')) { sel.i = +tr.dataset.idx; recalc(); } });
+  $('chips').addEventListener('click', function(e){ var b = e.target.closest('.chip'); if (!b) return; filter = b.dataset.t; recalc(); });
+  function blankT(){ var r = {_id: uid++, memo: '', _n: {}, _tp: ''}; TF.forEach(function(f){ r[f] = ''; }); return r; }
+  function blankI(t){ var r = {_id: uid++, memo: '', _n: {}}; IF.forEach(function(f){ r[f] = ''; }); r.type = t || ''; return r; }
+  function blankD(){ var r = {_id: uid++, pins: [''], sv: {}}; DF.forEach(function(f){ r[f] = ''; }); r.module = S.duts.length ? S.duts[S.duts.length - 1].module : 'TEG_M01'; r.group = 'DEFAULT'; r.subtype = 'DEFAULT'; return r; }
+  $('addD').onclick = function(){ S.duts.push(blankD()); sel.d = S.duts.length - 1; renderDuts(); save(); };
+  $('copyD').onclick = function(){
+    if (sel.d < 0 || sel.d >= S.duts.length) { alert('복사할 DUT 행의 번호를 먼저 누르세요'); return; }
+    var r = clone(S.duts[sel.d]); r._id = uid++; r.dut = r.dut + '_COPY'; S.duts.splice(sel.d + 1, 0, r); sel.d++; renderDuts(); save();
+  };
+  $('delD').onclick = function(){
+    if (sel.d < 0 || sel.d >= S.duts.length) { alert('삭제할 DUT 행의 번호를 먼저 누르세요'); return; }
+    S.duts.splice(sel.d, 1); if (sel.d >= S.duts.length) sel.d = S.duts.length - 1; renderDuts(); save();
+  };
+  $('addT').onclick = function(){ S.types.push(blankT()); sel.t = S.types.length - 1; renderTypes(); renderItems(); renderDuts(); autosize(); save(); };
+  $('copyT').onclick = function(){
+    if (sel.t < 0 || sel.t >= S.types.length) { alert('복사할 type 행의 번호를 먼저 누르세요'); return; }
+    var r = clone(S.types[sel.t]); r._id = uid++; r.type = r.type + '_COPY'; r._tp = r.type; S.types.splice(sel.t + 1, 0, r); sel.t++; renderTypes(); renderItems(); renderDuts(); autosize(); save();
+  };
+  $('delT').onclick = function(){
+    if (sel.t < 0 || sel.t >= S.types.length) { alert('삭제할 type 행의 번호를 먼저 누르세요'); return; }
+    var t = (S.types[sel.t].type || '').trim(), n = S.items.filter(function(r){ return (r.type || '').trim() === t; }).length, m = S.duts.filter(function(r){ return (r.type || '').trim() === t; }).length;
+    if ((n || m) && !confirm(t + ' 를 쓰는 항목 ' + n + '행, DUT ' + m + '행이 있습니다. type 정의만 삭제할까요? (남은 행은 빨갛게 표시됩니다)')) return;
+    S.types.splice(sel.t, 1); if (sel.t >= S.types.length) sel.t = S.types.length - 1; renderTypes(); renderItems(); renderDuts(); autosize(); save();
+  };
+  $('addI').onclick = function(){ S.items.push(blankI(filter)); sel.i = S.items.length - 1; renderItems(); renderDuts(); autosize(); save(); };
+  $('copyI').onclick = function(){
+    if (sel.i < 0 || sel.i >= S.items.length) { alert('복사할 항목 행의 번호를 먼저 누르세요'); return; }
+    var r = clone(S.items[sel.i]); r._id = uid++; r.item = r.item + '_COPY'; S.items.splice(sel.i + 1, 0, r); sel.i++; renderItems(); renderDuts(); autosize(); save();
+  };
+  $('delI').onclick = function(){
+    if (sel.i < 0 || sel.i >= S.items.length) { alert('삭제할 항목 행의 번호를 먼저 누르세요'); return; }
+    S.items.splice(sel.i, 1); if (sel.i >= S.items.length) sel.i = S.items.length - 1; renderItems(); renderDuts(); autosize(); save();
+  };
+  $('reset').onclick = function(){
+    if (!confirm('입력값을 처음 상태로 되돌릴까요?')) return;
+    try { localStorage.removeItem(KEY); } catch(e) {}
+    seed(); sel = {t: -1, i: -1, d: -1}; selL = -1; filter = ''; renderAll(); $('saved').textContent = '';
+  };
+  // ---------- tab: reference (read only)
+  function tbl(cols, rows, id){
+    var h = '<div class="scroll"><table class="xl" id="' + id + '"><thead><tr><th class="rn">1</th>' + cols.map(function(c){ return '<th class="xl-name">' + esc(c) + '</th>'; }).join('') + '</tr></thead><tbody>';
+    rows.forEach(function(r, i){ h += '<tr><td class="rn">' + (i + 2) + '</td>' + r.map(function(c){ return '<td class="wrap ro">' + c + '</td>'; }).join('') + '</tr>'; });
+    return h + '</tbody></table></div>';
+  }
+  function renderRef(){
+    var h = '';
+    h += '<details open><summary>알고리즘(family) 참조표 — release family 37개</summary>';
+    h += tbl(['no','family','algorithm_id','SDK 이름','출력 키 (source_key)','public_output_name','device_type','기본 파라미터 (field_policy)','release pins (PINxx)','근거','사용 행 수'],
+      D.ref.map(function(r){ return [r.no, '<b>' + esc(r.family) + '</b>', esc(r.algorithm_id), esc(D.algmap[r.algorithm_id] || r.algorithm_id), pills(r.family), esc(r.public_names.join(', ')), esc(r.device_type), esc(r.params) || '∅', esc(r.pins) || '∅', esc(r.evidence), '<span class="cnt" data-use="' + esc(r.family) + '">0</span>']; }), 'tbl-ref') + '</details>';
+    $('wrapR').innerHTML = h;
+  }
+  function renderAll(){ renderTypes(); renderItems(); renderDuts(); renderLeg(); recalc(); autosize(); }
+
+  // ================= v7 : legacy (④ 기준정보, ⑤ 최종플랜) =================
+  var LF = ['type','item','alg','alg_c','bias','bias_c','cond','cond_c','args','args_c','params','params_c','pins','pinkeys','pins_c','outs','outs_c'];
+  var LVAL = {alg:'alg_c', bias:'bias_c', cond:'cond_c', args:'args_c', params:'params_c', pins:'pins_c', pinkeys:'pins_c', outs:'outs_c'};
+  var LCONF = {alg_c:'alg', bias_c:'bias', cond_c:'cond', args_c:'args', params_c:'params', pins_c:'pins', outs_c:'outs'};
+  var LPLAN = null, selL = -1;
+  function mkL(s){ var r = {_id: uid++}; LF.forEach(function(f){ r[f] = s[f] || ''; }); return r; }
+  function legFind(t, it){ t = (t || '').trim(); it = (it || '').trim(); for (var i = 0; i < S.leg.length; i++) if ((S.leg[i].type || '').trim() === t && (S.leg[i].item || '').trim() === it) return S.leg[i]; return null; }
+  function fmtNum(v){ var s = String(r12(v)); return s === '-0' ? '0' : s; }
+  function evalLeg(expr, vars, flags){
+    if (!/^[\w\s.+\-*\/(),]*$/.test(expr)) throw new Error('식 오류');
+    var base = {vdd: undefined, w: undefined, l: undefined, nf: undefined, sign: 1, d: function(a, b){ if (a === undefined) { flags.fb = true; return b; } return a; }};
+    Object.keys(vars).forEach(function(k){ base[k] = vars[k]; });
+    var names = Object.keys(base), vals = names.map(function(k){ return base[k]; });
+    var f = Function.apply(null, names.concat(['return (' + expr + ');']));
+    var v = f.apply(null, vals);
+    if (typeof v !== 'number' || !isFinite(v)) throw new Error('계산 불가 (스펙 값 없음)');
+    return v;
+  }
+  function parseLegArgs(text){
+    var out = [];
+    String(text || '').split('\n').forEach(function(l){
+      l = l.trim(); if (!l || l.indexOf('|') < 0) return;
+      var p = l.split('|').map(function(x){ return x.trim(); });
+      out.push({name: p[0], expr: p[1] || '', unit: p[2] || '', fix: (p[3] || '') === '고정'});
+    });
+    return out;
+  }
+  function legBiasLines(text){
+    var main = '', extra = [];
+    String(text || '').split('\n').forEach(function(l){ l = l.trim(); if (!l) return; if (l.charAt(0) === '+') extra.push(l.slice(1).trim()); else if (!main) main = l; });
+    return {main: main, extra: extra};
+  }
+  function legSubst(s, c){
+    return String(s).replace(/\{pol\}/g, c.pol).replace(/\{P\}/g, c.sign < 0 ? 'P' : '').replace(/\{vddtag\}/g, c.vddtag).replace(/\{vdd3\}/g, c.vdd3).replace(/\{dut\}/g, c.dut);
+  }
+  var LWARN = [['alg','알고리즘'],['bias','bias 이름'],['args','호출 인자'],['pins','핀'],['outs','출력']];
+  function buildLegacy(){
+    var rows = [], newOnly = [], names = {}; (D.leg7.names || []).forEach(function(n){ names[n] = 1; });
+    PLAN.rows.forEach(function(r){
+      var e = r._errs.slice(), w = r._warns.slice(), n = [];
+      var base = {item_key: r.item_key, module: r.module, dut: r.dut, group: r.group, dut_type: r.dut_type, meas_code: r.meas_code, bias: '', extra: [], alg: '', args: [], call: '', pins: [], outs: [], _errs: e, _warns: w, _notes: n};
+      if (r._bad) { rows.push(base); return; }
+      var L = legFind(r.dut_type, r.meas_code);
+      if (!L || !(L.bias || '').trim()) { newOnly.push(r.item_key); return; }
+      var flags = {fb: false}, vars = r._vars || {}, sign = vars.sign === undefined ? 1 : vars.sign;
+      var vdd = vars.vdd, vddFb = (vdd === undefined);
+      if (vddFb) vdd = 0.75;
+      var ctx = {pol: r._pol === 'P' ? 'P' : 'N', sign: sign, vddtag: fmtNum(vdd).replace('.', 'p'), vdd3: String(Math.round(vdd * 100)).replace(/^(\d)$/, '00$1').replace(/^(\d\d)$/, '0$1'), dut: r.dut};
+      var bl = legBiasLines(L.bias);
+      base.bias = legSubst(bl.main, ctx); base.extra = bl.extra.map(function(x){ return legSubst(x, ctx); });
+      base.alg = (L.alg || '').trim();
+      var argv = [];
+      parseLegArgs(L.args).forEach(function(a){
+        try {
+          var val;
+          if (a.expr.charAt(0) === "'") val = legSubst(a.expr.replace(/^'|'$/g, ''), ctx);
+          else val = fmtNum(evalLeg(a.expr, vars, flags));
+          base.args.push({name: a.name, val: val, unit: a.unit, fix: a.fix, str: a.expr.charAt(0) === "'"});
+          if (!a.fix) argv.push(a.expr.charAt(0) === "'" ? "'" + val + "'" : val);
+        } catch(ex) { e.push('legacy 인자 계산 실패: ' + a.name + ' (' + ex.message + ')'); }
+      });
+      base.call = base.bias + (argv.length ? '(' + argv.join(',') + ')' : '');
+      if (flags.fb) n.push('스펙에 vdd 없음 → legacy 예시 기본값 사용');
+      if (vddFb && /\{(vddtag|vdd3)\}/.test(L.bias + L.args)) n.push('스펙에 vdd 없음 → 0.75 가정');
+      if (base.bias && !names[base.bias]) n.push('legacy 자료(source_bias 목록)에 없는 bias 이름');
+      var pl = [];
+      String(L.pins || '').split('\n').forEach(function(l){
+        var m = /^PIN(\d+)\s*=\s*(.+)$/.exec(l.trim()); if (!m) return;
+        var k = (r._ipins || []).indexOf(m[2].trim());
+        pl.push('PIN' + m[1] + '=' + (k < 0 ? '' : String((r._pinv || [])[k] || '').replace(/_/g, ' ')));
+        if (k < 0 && w.indexOf('legacy 핀 이름이 ②와 다름: ' + m[2].trim()) < 0) w.push('legacy 핀 이름이 ②와 다름: ' + m[2].trim());
+      });
+      base.pins = pl;
+      var byCode = {}; (r.outputs || []).forEach(function(o){ byCode[o.code] = o.name; });
+      var odd = false;
+      String(L.outs || '').split('\n').forEach(function(l){
+        var m = /^(.+?) \(#(\d+)\) ↔ (.+)$/.exec(l.trim()), m2 = /^\(legacy 없음\) ↔ (.+)$/.exec(l.trim());
+        if (m) { var nn = byCode[m[3].trim()]; if (!nn) odd = true; base.outs.push({leg: m[1], idx: m[2], nw: nn || ''}); }
+        else if (m2) { odd = true; base.outs.push({leg: '', idx: '', nw: byCode[m2[1].trim()] || m2[1].trim()}); }
+      });
+      if (odd) n.push('출력이 1:1 아님');
+      if (base.extra.length) n.push('legacy bias가 ' + (1 + base.extra.length) + '개 (1:N)');
+      var miss = [];
+      LWARN.forEach(function(p){ if (!(L[p[0]] || '').trim() || (L[p[0] + '_c'] || '') === '확인 필요') miss.push(p[1]); });
+      if (miss.length) w.push('④ 확인 필요: ' + miss.join(','));
+      base._conf = {alg: L.alg_c, bias: L.bias_c, args: L.args_c};
+      rows.push(base);
+    });
+    rows.forEach(function(r, i){ r.seq = i + 1; r._errs = uniq(r._errs); r._warns = uniq(r._warns); });
+    var okKeys = {}; PLAN.rows.forEach(function(r){ okKeys[r.item_key] = 1; });
+    var orphanL = S.leg.filter(function(L){ var t = (L.type || '').trim(), it = (L.item || '').trim(); return !itemsOf(t).some(function(x){ return (x.item || '').trim() === it; }); }).map(function(L){ return (L.type || '') + '.' + (L.item || ''); });
+    var noL = S.items.filter(function(x){ return (x.type || '').trim() && (x.item || '').trim() && !legFind(x.type, x.item); }).map(function(x){ return x.type.trim() + '.' + x.item.trim(); });
+    return {rows: rows, newOnly: newOnly, orphanL: orphanL, noL: noL};
+  }
+  function legArgText(r){ return r.args.map(function(a){ return a.name + '=' + a.val + (a.unit && !a.str ? ' ' + a.unit : '') + (a.fix ? ' (고정)' : ''); }); }
+  function legOutText(r){ return r.outs.map(function(o){ return (o.leg ? o.leg + ' (#' + o.idx + ')' : '(legacy 없음)') + ' ↔ ' + (o.nw || '(신규 없음)'); }); }
+  function legStatus(r){ return r._errs.length ? '오류: ' + r._errs.join(' · ') : (r._warns.length ? '확인 필요: ' + r._warns.join(' · ') : 'OK' + (r._notes.length ? ' · ' + r._notes.join(' · ') : '')); }
+  // ---------- summary above ③ and ⑤
+  function sumHtml(){
+    var n3 = PLAN.rows.length, n5 = LPLAN.rows.length, no = LPLAN.newOnly.length, same = (n3 === n5 && !no);
+    var h = '<span class="s">③ 새 방식 <b>' + n3 + '</b>행</span><span class="s">⑤ legacy <b>' + n5 + '</b>행</span>';
+    h += same ? '<b class="k">DUT·항목 행 수 일치</b>' : '<b class="w">불일치: 새 방식에만 ' + no + '행</b>';
+    if (LPLAN.orphanL.length) h += '<span class="s">④에만 있는 항목 <b>' + LPLAN.orphanL.length + '</b> (②에 없음)</span>';
+    if (LPLAN.noL.length) h += '<span class="s">②에만 있는 항목 <b>' + LPLAN.noL.length + '</b> (④ 행 없음)</span>';
+    if (no) h += '<span class="nil">새 방식에만: ' + LPLAN.newOnly.slice(0, 8).map(esc).join(', ') + (no > 8 ? ' 외 ' + (no - 8) + '행' : '') + '</span>';
+    if (LPLAN.orphanL.length) h += '<span class="nil">legacy에만: ' + LPLAN.orphanL.slice(0, 6).map(esc).join(', ') + '</span>';
+    if (LPLAN.noL.length) h += '<span class="nil">④ 없음: ' + LPLAN.noL.slice(0, 6).map(esc).join(', ') + '</span>';
+    return h;
+  }
+  function renderLPlan(){
+    var rows = LPLAN.rows;
+    var h = '<table class="xl" id="tbl-q"><thead><tr><th class="rn">seq</th><th>item_key</th><th>type</th><th>항목</th><th>legacy bias 이름</th><th>legacy 알고리즘</th><th>인자 값</th><th>호출 형식</th><th>핀 번호</th><th>출력 이름 (legacy ↔ 새 방식)</th><th>상태</th></tr></thead><tbody>';
+    rows.forEach(function(r){
+      var cls = r._errs.length ? ' class="perr"' : (r._warns.length ? ' class="pwarn"' : '');
+      h += '<tr' + cls + ' data-dut="' + esc(r.dut) + '"><td class="rn">' + r.seq + '</td><td class="ro"><b>' + esc(r.item_key) + '</b></td><td class="ro">' + esc(r.dut_type) + '</td><td class="ro">' + esc(r.meas_code) + '</td>';
+      h += '<td class="ro mono">' + [r.bias].concat(r.extra.map(function(x){ return '+ ' + x; })).filter(Boolean).map(esc).join('<br>') + '</td>';
+      h += '<td class="ro mono">' + esc(r.alg).replace(/ \/ /g, '<br>') + '</td>';
+      h += '<td class="ro mono">' + legArgText(r).map(esc).join('<br>') + '</td>';
+      h += '<td class="ro mono">' + esc(r.call) + '</td>';
+      h += '<td class="ro mono">' + r.pins.map(esc).join('<br>') + '</td>';
+      h += '<td class="ro mono">' + legOutText(r).map(esc).join('<br>') + '</td>';
+      h += '<td class="ro st">' + (r._errs.length ? '<b class="e">오류</b> ' + r._errs.map(esc).join(' · ') : (r._warns.length ? '<b class="w">확인</b> ' + r._warns.map(esc).join(' · ') : '<b class="k">OK</b>' + (r._notes.length ? ' <span class="nil">' + r._notes.map(esc).join(' · ') + '</span>' : ''))) + '</td></tr>';
+    });
+    $('wrapQ').innerHTML = h + '</tbody></table>';
+  }
+  function confSel(r, f){
+    var h = '<select data-id="' + r._id + '" data-f="' + f + '">';
+    ['F','E','확인 필요'].forEach(function(o){ h += '<option value="' + o + '"' + (r[f] === o ? ' selected' : '') + '>' + o + '</option>'; });
+    return h + '</select>';
+  }
+  function renderLeg(){
+    var cols = [['type','type'],['item','항목'],['alg','legacy 알고리즘 (P9K_M_*)'],['bias','legacy bias 이름'],['cond','condition_id'],['args','legacy 호출 인자 (이름 | 값 식 | 단위)'],['params','legacy 인자 이름·기본값·단위'],['pins','legacy 핀 순서'],['pinkeys','legacy 핀 키'],['outs','legacy 출력 이름 ↔ CODE']];
+    var h = '<table class="xl" id="tbl-l"><thead><tr><th class="rn fix0">#</th>' + cols.map(function(c, i){ return '<th' + (i === 0 ? ' class="fix1x"' : '') + '>' + esc(c[1]) + '</th>'; }).join('') + '</tr></thead><tbody>';
+    S.leg.forEach(function(r, idx){
+      h += '<tr data-idx="' + idx + '"><td class="rn selc">' + (idx + 1) + '</td>';
+      cols.forEach(function(c, i){
+        var f = c[0];
+        h += '<td class="ed' + (i === 0 ? ' fix1x' : '') + '" data-f="' + f + '">' + fld(r, f) + '</td>';
+      });
+      h += '</tr>';
+    });
+    $('wrapL').innerHTML = h + '</tbody></table>';
+  }
+  function recalcLeg(){
+    LPLAN = buildLegacy();
+    $('tabn4').textContent = S.leg.length; $('tabn5').textContent = LPLAN.rows.length;
+    $('sum3').innerHTML = sumHtml(); $('sum5').innerHTML = sumHtml();
+    document.querySelectorAll('#tbl-l tbody tr').forEach(function(tr){
+      var r = S.leg[+tr.dataset.idx]; if (!r) return;
+      tr.classList.toggle('sel', +tr.dataset.idx === selL);
+      var t = (r.type || '').trim(), it = (r.item || '').trim();
+      var inB = itemsOf(t).some(function(x){ return (x.item || '').trim() === it; });
+      tr.querySelectorAll('td[data-f]').forEach(function(td){
+        var f = td.dataset.f, y = false;
+        if (LVAL[f]) y = !(r[f] || '').trim() || r[LVAL[f]] === '확인 필요';
+        else if (LCONF[f]) y = r[f] === '확인 필요' || !(r[LCONF[f]] || '').trim();
+        td.classList.toggle('cN', !!y);
+        td.classList.toggle('orph', (f === 'type' || f === 'item') && !inB);
+      });
+    });
+    renderLPlan();
+  }
+  function onLegInput(e){
+    var el = e.target, r = findIn(S.leg, el.dataset.id); if (!r) return;
+    r[el.dataset.f] = el.value; recalc(); save(); if (el.tagName === 'TEXTAREA') autosize();
+  }
+  $('wrapL').addEventListener('input', onLegInput);
+  $('wrapL').addEventListener('change', function(e){ if (e.target.tagName === 'SELECT') onLegInput(e); });
+  $('wrapL').addEventListener('click', function(e){ var tr = e.target.closest('tr[data-idx]'); if (tr && e.target.closest('td.rn')) { selL = +tr.dataset.idx; recalc(); } });
+  $('addL').onclick = function(){ var r = mkL({}); r.alg_c = r.bias_c = r.cond_c = r.args_c = r.params_c = r.pins_c = r.outs_c = '확인 필요'; S.leg.push(r); selL = S.leg.length - 1; renderLeg(); recalc(); autosize(); save(); };
+  $('copyL').onclick = function(){
+    if (selL < 0 || selL >= S.leg.length) { alert('복사할 행의 번호를 먼저 누르세요'); return; }
+    var r = clone(S.leg[selL]); r._id = uid++; r.item = r.item + '_COPY'; S.leg.splice(selL + 1, 0, r); selL++; renderLeg(); recalc(); autosize(); save();
+  };
+  $('delL').onclick = function(){
+    if (selL < 0 || selL >= S.leg.length) { alert('삭제할 행의 번호를 먼저 누르세요'); return; }
+    S.leg.splice(selL, 1); if (selL >= S.leg.length) selL = S.leg.length - 1; renderLeg(); recalc(); autosize(); save();
+  };
+  function csvEsc(s){ s = String(s == null ? '' : s); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+  function legCsv(){
+    var ok = LPLAN.rows.filter(function(r){ return !r._errs.length; });
+    var head = ['seq','item_key','module','dut','group','dut_type','meas_code','legacy_bias','legacy_bias_extra','legacy_algorithm','args','call','pins','outputs','status'];
+    var lines = [head.join(',')];
+    ok.forEach(function(r, i){
+      lines.push([i + 1, r.item_key, r.module, r.dut, r.group, r.dut_type, r.meas_code, r.bias, r.extra.join('; '), r.alg, legArgText(r).join('; '), r.call, r.pins.join('; '),
+        r.outs.map(function(o){ return (o.leg || '(legacy 없음)') + '=' + (o.nw || ''); }).join('; '), legStatus(r)].map(csvEsc).join(','));
+    });
+    return {text: '\uFEFF' + lines.join('\r\n') + '\r\n', n: ok.length, skip: LPLAN.rows.length - ok.length};
+  }
+  $('saveCsv').onclick = function(){
+    save(); var j = legCsv(), fn = 'legacy_plan_v9_' + stamp() + '.csv';
+    download(new Blob([j.text], {type: 'text/csv;charset=utf-8'}), fn);
+    $('saved').textContent = '저장: ' + fn + ' (' + j.n + '행' + (j.skip ? ', 오류 ' + j.skip + '행 제외' : '') + ')';
+  };
+  function legT4(){
+    var T = [['type','항목','legacy 알고리즘 (P9K_M_*)','legacy bias 이름','condition_id','legacy 호출 인자 (이름 | 값 식 | 단위)','legacy 인자 이름·기본값·단위','legacy 핀 순서','legacy 핀 키','legacy 출력 이름 ↔ CODE'].map(H)];
+    S.leg.forEach(function(r){
+      var inB = itemsOf((r.type || '').trim()).some(function(x){ return (x.item || '').trim() === (r.item || '').trim(); });
+      var yv = function(f){ return (!(r[f] || '').trim() || r[LVAL[f]] === '확인 필요') ? 2 : 0; }, yc = function(f){ return (r[f] === '확인 필요' || !(r[LCONF[f]] || '').trim()) ? 2 : 0; };
+      T.push([C(r.type, inB ? 0 : 4), C(r.item, inB ? 0 : 4), C(r.alg, yv('alg')), C(r.bias, yv('bias')), C(r.cond, yv('cond')), C(r.args, yv('args')),
+        C(r.params, yv('params')), C(r.pins, yv('pins')), C(r.pinkeys, yv('pinkeys')), C(r.outs, yv('outs'))]);
+    });
+    return T;
+  }
+  function legT5(){
+    var T = [['seq','item_key','type','항목','legacy bias 이름','legacy 알고리즘','인자 값','호출 형식','핀 번호','출력 이름 (legacy ↔ 새 방식)','상태'].map(H)];
+    LPLAN.rows.forEach(function(r){
+      var s = r._errs.length ? 4 : (r._warns.length ? 2 : 0);
+      T.push([C(r.seq, s), C(r.item_key, s), C(r.dut_type, s), C(r.meas_code, s), C([r.bias].concat(r.extra.map(function(x){ return '+ ' + x; })).filter(Boolean).join('\n'), s), C(r.alg.replace(/ \/ /g, '\n'), s), C(legArgText(r).join('\n'), s), C(r.call, s), C(r.pins.join('\n'), s), C(legOutText(r).join('\n'), s), C(legStatus(r), s)]);
+    });
+    return T;
+  }
+
+    // ---- xlsx writer (zip stored)
+  var CRC = (function(){ var t = new Uint32Array(256); for (var n=0;n<256;n++){ var c=n; for (var k=0;k<8;k++) c = c & 1 ? 0xEDB88320 ^ (c>>>1) : c>>>1; t[n]=c>>>0; } return t; })();
+  function crc32(u8){ var c = 0xFFFFFFFF; for (var i=0;i<u8.length;i++) c = CRC[(c ^ u8[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  function zip(files){
+    var enc = new TextEncoder(), parts = [], central = [], off = 0, now = new Date();
+    var tm = ((now.getHours()<<11) | (now.getMinutes()<<5) | (now.getSeconds()>>1)) & 0xFFFF;
+    var dt = (((now.getFullYear()-1980)<<9) | ((now.getMonth()+1)<<5) | now.getDate()) & 0xFFFF;
+    files.forEach(function(f){
+      var name = enc.encode(f.name), data = enc.encode(f.data), crc = crc32(data);
+      var lh = new DataView(new ArrayBuffer(30));
+      lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true);
+      lh.setUint16(10, tm, true); lh.setUint16(12, dt, true); lh.setUint32(14, crc, true);
+      lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, name.length, true); lh.setUint16(28, 0, true);
+      parts.push(new Uint8Array(lh.buffer), name, data);
+      var ch = new DataView(new ArrayBuffer(46));
+      ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, 0, true);
+      ch.setUint16(12, tm, true); ch.setUint16(14, dt, true); ch.setUint32(16, crc, true);
+      ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true); ch.setUint16(28, name.length, true);
+      ch.setUint32(42, off, true);
+      central.push(new Uint8Array(ch.buffer), name);
+      off += 30 + name.length + data.length;
+    });
+    var cdSize = central.reduce(function(a,b){ return a + b.length; }, 0);
+    var end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+    end.setUint32(12, cdSize, true); end.setUint32(16, off, true);
+    return new Blob(parts.concat(central, [new Uint8Array(end.buffer)]), {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  }
+  function xesc(s){ return String(s).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function cellXml(ref, v, s){
+    if (v === null || v === undefined || v === '') return '<c r="' + ref + '" s="' + s + '"/>';
+    if (typeof v === 'number') return '<c r="' + ref + '" s="' + s + '"><v>' + v + '</v></c>';
+    return '<c r="' + ref + '" s="' + s + '" t="inlineStr"><is><t xml:space="preserve">' + xesc(v) + '</t></is></c>';
+  }
+  var STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    + '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+    + '<fills count="7"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+    + '<fill><patternFill patternType="solid"><fgColor rgb="FFE7EBF1"/></patternFill></fill>'
+    + '<fill><patternFill patternType="solid"><fgColor rgb="FFFFF3BF"/></patternFill></fill>'
+    + '<fill><patternFill patternType="solid"><fgColor rgb="FFDCF5E7"/></patternFill></fill>'
+    + '<fill><patternFill patternType="solid"><fgColor rgb="FFFDE2E1"/></patternFill></fill>'
+    + '<fill><patternFill patternType="solid"><fgColor rgb="FFFFE3C2"/></patternFill></fill></fills>'
+    + '<borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFD5DBE5"/></left><right style="thin"><color rgb="FFD5DBE5"/></right><top style="thin"><color rgb="FFD5DBE5"/></top><bottom style="thin"><color rgb="FFD5DBE5"/></bottom><diagonal/></border>'
+    + '<border><left style="medium"><color rgb="FF2563EB"/></left><right style="medium"><color rgb="FF2563EB"/></right><top style="medium"><color rgb="FF2563EB"/></top><bottom style="medium"><color rgb="FF2563EB"/></bottom><diagonal/></border></borders>'
+    + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+    + '<cellXfs count="11">' + [[0,0,1],[1,2,1],[0,3,1],[0,4,1],[0,5,1],[0,0,1],[0,6,1],[0,0,2],[0,3,2],[0,4,2],[0,6,2]].map(function(x){
+        return '<xf numFmtId="0" fontId="' + x[0] + '" fillId="' + x[1] + '" borderId="' + x[2] + '" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>'; }).join('')
+    + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  function sheetFromRows(table, fz, widths){
+    var out = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'];
+    if (fz) out.push('<sheetViews><sheetView workbookViewId="0"><pane ' + (fz.x ? 'xSplit="' + fz.x + '" ' : '') + 'ySplit="' + fz.y + '" topLeftCell="' + letter(fz.x) + (fz.y+1) + '" activePane="' + (fz.x ? 'bottomRight' : 'bottomLeft') + '" state="frozen"/></sheetView></sheetViews>');
+    if (widths) out.push('<cols>' + widths.map(function(w, i){ return '<col min="' + (i+1) + '" max="' + (i+1) + '" width="' + w + '" customWidth="1"/>'; }).join('') + '</cols>');
+    out.push('<sheetData>');
+    table.forEach(function(row, ri){
+      out.push('<row r="' + (ri+1) + '">' + row.map(function(c, ci){ return cellXml(letter(ci) + (ri+1), c.v, c.s || 0); }).join('') + '</row>');
+    });
+    out.push('</sheetData></worksheet>');
+    return out.join('');
+  }
+  function C(v, s){ return {v: v, s: s || 0}; }
+  function H(v){ return C(v, 1); }
+  function itemsJson(){
+    var okRows = PLAN.rows.filter(function(r){ return !r._errs.length && !r._bad; });
+    return {schema: 'testplan_items/1', items: okRows.map(function(r, i){
+      return {item_key: r.item_key, seq: i + 1, module: r.module, dut: r.dut, group: r.group, dut_type: r.dut_type, subtype: r.subtype, meas_code: r.meas_code, sdk_algorithm: r.sdk_algorithm, outputs: r.outputs, resolved_values: r.resolved_values, param_owners: r.param_owners};
+    })};
+  }
+  function download(blob, fn){
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fn;
+    document.body.appendChild(a); a.click();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  function stamp(){ var d = new Date(); return d.getFullYear() + pad(d.getMonth()+1) + pad(d.getDate()) + '_' + pad(d.getHours()) + pad(d.getMinutes()); }
+  $('saveJson').onclick = function(){
+    save(); var j = itemsJson(), fn = 'testplan_items_v9_' + stamp() + '.json';
+    download(new Blob([JSON.stringify(j, null, 2) + '\n'], {type: 'application/json'}), fn);
+    var skip = PLAN.rows.length - j.items.length;
+    $('saved').textContent = '저장: ' + fn + ' (' + j.items.length + '행' + (skip ? ', 오류 ' + skip + '행 제외' : '') + ')';
+  };
+  function buildXlsx(){
+    var specCols = [];
+    S.duts.forEach(function(d){ specFields(d).forEach(function(f){ if (!specCols.some(function(x){ return x.name === f.name; })) specCols.push(f); }); });
+    specCols.sort(function(a, b){ return (a.name === 'polarity' ? -1 : 0) - (b.name === 'polarity' ? -1 : 0); });
+    var T1 = [['module','DUT 이름','group','type','subtype','핀 번호 배정 (golden pins 형식)','핀 이름 순서 (pin_order)'].concat(specCols.map(function(f){ return specLabel(f); })).concat(['측정 항목','상태']).map(H)];
+    S.duts.forEach(function(d, i){
+      var t = (d.type || '').trim(), slots = slotsOf(t), inf = PLAN.dutInfo[i], sv = svOf(d);
+      var pins = slots.length ? slots.map(function(s, k){ return (d.pins[k] || '').trim(); }) : [(d.pins[0] || '').trim()];
+      while (pins.length && pins[pins.length - 1] === '') pins.pop();
+      var bad = function(re){ return inf.errs.some(function(x){ return re.test(x); }) ? 4 : 0; };
+      var st = inf.errs.length ? '오류: ' + inf.errs.join(' · ') : (inf.warns.length ? '확인 필요: ' + inf.warns.join(' · ') : 'OK');
+      var mine = {}; specFields(d).forEach(function(f){ mine[f.name] = f; });
+      var row = [C(d.module), C(d.dut, bad(/DUT 이름|이름에|같은 module/)), C(d.group || 'DEFAULT'), C(d.type, bad(/^type/)), C((d.subtype || 'DEFAULT')), C(pins.join(','), bad(/핀/)), C(slots.join(','))];
+      specCols.forEach(function(f){
+        var mf = mine[f.name];
+        if (!mf) { row.push(C('', 5)); return; }
+        var v = String(sv[f.name] == null ? '' : sv[f.name]).trim();
+        row.push(C(v, (mf.req && !v) ? 4 : 0));
+      });
+      row.push(C(d.items));
+      row.push(C(st, inf.errs.length ? 4 : (inf.warns.length ? 2 : 0)));
+      T1.push(row);
+    });
+    var T2 = [], blank = function(){ T2.push([C('')]); }, title = function(x){ T2.push([H(x)]); };
+    title('A. type 정의');
+    T2.push(['type','pin_order (필수 핀, 순서)','optional_pins','pin_keys','default_items','subtype 목록 (DEFAULT 외)','polarity','항목 수'].map(H));
+    var tc = {}; S.items.forEach(function(r){ var x = (r.type || '').trim(); tc[x] = (tc[x] || 0) + 1; });
+    S.types.forEach(function(r){ var y = function(f){ return yellow(r, f, TREQ) ? 2 : 0; }; T2.push([C(r.type, y('type')), C(r.pin_order, y('pin_order')), C(r.optional_pins), C(r.pin_keys, y('pin_keys')), C(r.default_items), C(r.subtypes), C(r.polarity), C(tc[(r.type || '').trim()] || 0)]); });
+    blank(); title('B. type × 측정 항목');
+    T2.push(['type','측정 항목','alias','item_pins','pin_keys','family','algorithm','algorithm (SDK 이름)','required_specs','optional_specs','spec_template','spec_units','출력 키 (source_key)','CODE 매핑','인자 정의 (params)'].map(H));
+    var di = {}; S.items.forEach(function(r){ var k = (r.type||'').trim() + '\u0000' + (r.item||'').trim(); di[k] = (di[k] || 0) + 1; });
+    S.items.forEach(function(r){
+      var t = (r.type || '').trim(), it = (r.item || '').trim(), dup = t && it && di[t + '\u0000' + it] > 1, y = function(f){ return dup ? 4 : (yellow(r, f, IREQ) ? 2 : 0); };
+      var tb = t && !typeDef(t) ? 4 : y('type');
+      T2.push([C(r.type, tb), C(r.item, y('item')), C(r.alias), C(r.item_pins, y('item_pins')), C(r.pin_keys), C(LEG[r.family] ? LEG[r.family].condition_id + ' (레거시)' : r.family, y('family')), C(algOf(r.family)), C(r.family ? sdkOf(r.family) : ''),
+        C(r.required_specs), C(r.optional_specs), C(r.spec_template, y('spec_template')), C(r.spec_units, y('spec_units')), C(uniq(keysOf(r.family)).join(', ')), C(r.output_mapping), C(r.params)]);
+    });
+    blank(); title('C. 알고리즘(family) 참조표 — 읽기 전용 (release family 37개)');
+    T2.push(['no','family','algorithm_id','SDK 이름','출력 키 (source_key)','public_output_name','device_type','기본 파라미터 (field_policy)','release pins (PINxx)','근거','사용 행 수'].map(H));
+    var use = {}; S.items.forEach(function(r){ if (r.family) use[r.family] = (use[r.family] || 0) + 1; });
+    D.ref.forEach(function(r){ T2.push([C(r.no), C(r.family), C(r.algorithm_id), C(D.algmap[r.algorithm_id] || r.algorithm_id), C(uniq(r.source_keys).join(', ')), C(r.public_names.join(', ')), C(r.device_type), C(r.params), C(r.pins), C(r.evidence), C(use[r.family] || 0)]); });
+    var T3 = [['seq','item_key','module','dut','group','dut_type','subtype','meas_code','sdk_algorithm','출력 (name=source_key)','핀 (pin key=번호)','인자 (key=값)','param_owners','상태'].map(H)];
+    PLAN.rows.forEach(function(r){
+      var st = r._errs.length ? '오류: ' + r._errs.join(' · ') : (r._warns.length ? '확인 필요: ' + r._warns.join(' · ') : 'OK'), s = r._errs.length ? 4 : (r._warns.length ? 2 : 0);
+      T3.push([C(r.seq, s), C(r.item_key, s), C(r.module, s), C(r.dut, s), C(r.group, s), C(r.dut_type, s), C(r.subtype == null ? 'DEFAULT' : r.subtype, s), C(r.meas_code, s), C(r.sdk_algorithm || '', s),
+        C((r.outputs || []).map(function(o){ return o.name + '=' + o.source_key; }).join('; '), s), C(pinsText(r).join('; '), s), C(paramsOf(r).map(function(k){ return k + '=' + r.resolved_values[k]; }).join('; '), s),
+        C(Object.keys(r.param_owners || {}).map(function(k){ return k + ':' + r.param_owners[k]; }).join('; '), s), C(st, s)]);
+    });
+    var names = ['1_DUT입력','2_새방식기준정보','3_새방식최종플랜','4_legacy기준정보','5_legacy최종플랜'];
+    var files = [];
+    files.push({name:'[Content_Types].xml', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + names.map(function(_,i){ return '<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join('') + '</Types>'});
+    files.push({name:'_rels/.rels', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'});
+    files.push({name:'xl/workbook.xml', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' + names.map(function(n,i){ return '<sheet name="'+n+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>'; }).join('') + '</sheets></workbook>'});
+    files.push({name:'xl/_rels/workbook.xml.rels', data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + names.map(function(_,i){ return '<Relationship Id="rId'+(i+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>'; }).join('') + '<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'});
+    files.push({name:'xl/styles.xml', data: STYLES});
+    files.push({name:'xl/worksheets/sheet1.xml', data: sheetFromRows(T1, {x:2,y:1}, [12,16,10,14,10,28,34].concat(specCols.map(function(){ return 12; })).concat([40,50]))});
+    files.push({name:'xl/worksheets/sheet2.xml', data: sheetFromRows(T2, null, [18,28,26,34,34,30,30,26,30,30,30,24,34,34,50,30])});
+    files.push({name:'xl/worksheets/sheet3.xml', data: sheetFromRows(T3, {x:2,y:1}, [6,34,12,14,10,10,10,12,26,60,40,70,40,40])});
+    files.push({name:'xl/worksheets/sheet4.xml', data: sheetFromRows(legT4(), {x:2,y:1}, [14,16,34,30,22,52,52,30,26,60])});
+    files.push({name:'xl/worksheets/sheet5.xml', data: sheetFromRows(legT5(), {x:2,y:1}, [6,34,12,16,30,30,40,44,24,60,50])});
+    return zip(files);
+  }
+  $('save').onclick = function(){
+    save(); var fn = 'testplan_v9_' + stamp() + '.xlsx';
+    download(buildXlsx(), fn); $('saved').textContent = '저장: ' + fn;
+  };
+  document.querySelectorAll('.tab').forEach(function(b){ b.onclick = function(){
+    document.querySelectorAll('.tab').forEach(function(x){ x.classList.toggle('on', x === b); });
+    document.querySelectorAll('.pane').forEach(function(p){ p.classList.toggle('on', p.id === b.dataset.pane); }); autosize();
+  }; });
+  load(); renderRef(); renderAll();
+  window.__v9 = {S: S, plan: function(){ return PLAN; }, lplan: function(){ return LPLAN; }, legCsv: legCsv, legT4: legT4, legT5: legT5, itemsJson: itemsJson, recalc: recalc, renderAll: renderAll, buildXlsx: buildXlsx};
+})();
+</script>
+</body>
+</html>
