@@ -1,0 +1,2463 @@
+{
+  "schema": "testplan_items/1",
+  "items": [
+    {
+      "item_key": "TEG_M01.NFET_01.NOM.IOFF",
+      "seq": 1,
+      "module": "TEG_M01",
+      "dut": "NFET_01",
+      "group": "NOM",
+      "dut_type": "FET",
+      "subtype": null,
+      "meas_code": "IOFF",
+      "sdk_algorithm": "dc_parametric_pin_table",
+      "outputs": [
+        {
+          "code": "IDOFF",
+          "name": "NFET_01~IDOFF_NOM",
+          "source_key": "MEAS_VALUE01",
+          "enabled": true
+        },
+        {
+          "code": "IGOFF",
+          "name": "NFET_01~IGOFF_NOM",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "ISOFF",
+          "name": "NFET_01~ISOFF_NOM",
+          "source_key": "MEAS_VALUE03",
+          "enabled": true
+        },
+        {
+          "code": "IBOFF",
+          "name": "NFET_01~IBOFF_NOM",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "PIN01": "1",
+        "PIN02": "2",
+        "PIN03": "3",
+        "PIN04": "4",
+        "FORCE_VALUE": "0.8,0,0,0",
+        "MODE": "FVMI,FVMI,FVMI,FVMI",
+        "FORCE_COMP": "1E-1,1E-1,1E-1,1E-1",
+        "MEAS_RANGE": "1E-6,1E-6,1E-6,1E-6",
+        "INTEGRATION": "SHORT,SHORT,SHORT,SHORT",
+        "INSTRUMENT": "PSMU,PSMU,PSMU,PSMU",
+        "DELAY_S": 0.001
+      },
+      "param_owners": {
+        "FORCE_VALUE": "device",
+        "MODE": "test",
+        "FORCE_COMP": "test",
+        "MEAS_RANGE": "test",
+        "INTEGRATION": "test",
+        "INSTRUMENT": "test",
+        "DELAY_S": "test"
+      }
+    },
+    {
+      "item_key": "TEG_M01.NFET_01.NOM.VT",
+      "seq": 2,
+      "module": "TEG_M01",
+      "dut": "NFET_01",
+      "group": "NOM",
+      "dut_type": "FET",
+      "subtype": null,
+      "meas_code": "VT",
+      "sdk_algorithm": "threshold_search_fet8",
+      "outputs": [
+        {
+          "code": "VTLIN",
+          "name": "NFET_01~VTLIN_NOM",
+          "source_key": "VT_LIN",
+          "enabled": true
+        },
+        {
+          "code": "VTSAT",
+          "name": "NFET_01~VTSAT_NOM",
+          "source_key": "VT_SAT",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "DRAIN_PIN": "1",
+        "GATE_PIN": "2",
+        "SOURCE_PIN": "3",
+        "BULK_PIN": "4",
+        "VD_LIN": 0.05,
+        "VD_SAT": 0.8,
+        "VG_START": 0,
+        "VG_STOP": 0.8,
+        "I_TARGET": 0.000001,
+        "W": 1,
+        "L": 0.1,
+        "Num": 1,
+        "SEARCH_MODE": "BOTH",
+        "ID_COMP": 0.001,
+        "IG_COMP": 0.001,
+        "DELAY_S": 0.001,
+        "INTEGRATION": "SHORT"
+      },
+      "param_owners": {
+        "VD_LIN": "device",
+        "VD_SAT": "device",
+        "VG_START": "device",
+        "VG_STOP": "device",
+        "I_TARGET": "device",
+        "W": "device",
+        "L": "device",
+        "Num": "device",
+        "SEARCH_MODE": "device",
+        "ID_COMP": "test",
+        "IG_COMP": "test",
+        "DELAY_S": "test",
+        "INTEGRATION": "test"
+      }
+    },
+    {
+      "item_key": "TEG_M01.NFET_01.NOM.SS",
+      "seq": 3,
+      "module": "TEG_M01",
+      "dut": "NFET_01",
+      "group": "NOM",
+      "dut_type": "FET",
+      "subtype": null,
+      "meas_code": "SS",
+      "sdk_algorithm": "iv_multi_bias_fet_8",
+      "outputs": [
+        {
+          "code": "IS1",
+          "name": "NFET_01~IS1_NOM",
+          "source_key": "IS_POINT01",
+          "enabled": true
+        },
+        {
+          "code": "IS2",
+          "name": "NFET_01~IS2_NOM",
+          "source_key": "IS_POINT02",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "DRAIN_PIN": "1",
+        "GATE_PIN": "2",
+        "SOURCE_PIN": "3",
+        "BULK_PIN": "4",
+        "POINT_COUNT": 2,
+        "ID_COMP": 0.001,
+        "IG_COMP": 0.001,
+        "DELAY_S": 0.001,
+        "INTEGRATION": "SHORT",
+        "VD": "0.05",
+        "VG": "0",
+        "VS": "0",
+        "VB": "0"
+      },
+      "param_owners": {
+        "POINT_COUNT": "test",
+        "ID_COMP": "test",
+        "IG_COMP": "test",
+        "DELAY_S": "test",
+        "INTEGRATION": "test",
+        "VD": "device",
+        "VG": "device",
+        "VS": "device",
+        "VB": "device"
+      }
+    },
+    {
+      "item_key": "TEG_M01.NFET_01.NOM.IDLIN",
+      "seq": 4,
+      "module": "TEG_M01",
+      "dut": "NFET_01",
+      "group": "NOM",
+      "dut_type": "FET",
+      "subtype": null,
+      "meas_code": "IDLIN",
+      "sdk_algorithm": "iv_multi_bias_fet_8",
+      "outputs": [
+        {
+          "code": "IODLIN1",
+          "name": "NFET_01~IODLIN1_NOM",
+          "source_key": "ID_POINT01",
+          "enabled": true
+        },
+        {
+          "code": "IODLIN2",
+          "name": "NFET_01~IODLIN2_NOM",
+          "source_key": "ID_POINT02",
+          "enabled": true
+        },
+        {
+          "code": "IODLIN3",
+          "name": "NFET_01~IODLIN3_NOM",
+          "source_key": "ID_POINT03",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "DRAIN_PIN": "1",
+        "GATE_PIN": "2",
+        "SOURCE_PIN": "3",
+        "BULK_PIN": "4",
+        "POINT_COUNT": 3,
+        "ID_COMP": 0.001,
+        "IG_COMP": 0.001,
+        "DELAY_S": 0.001,
+        "INTEGRATION": "SHORT",
+        "VD": "0.05",
+        "VG": "0.8",
+        "VS": "0",
+        "VB": "0"
+      },
+      "param_owners": {
+        "POINT_COUNT": "test",
+        "ID_COMP": "test",
+        "IG_COMP": "test",
+        "DELAY_S": "test",
+        "INTEGRATION": "test",
+        "VD": "device",
+        "VG": "device",
+        "VS": "device",
+        "VB": "device"
+      }
+    },
+    {
+      "item_key": "TEG_M01.NFET_01.NOM.IDSAT",
+      "seq": 5,
+      "module": "TEG_M01",
+      "dut": "NFET_01",
+      "group": "NOM",
+      "dut_type": "FET",
+      "subtype": null,
+      "meas_code": "IDSAT",
+      "sdk_algorithm": "iv_multi_bias_fet_8",
+      "outputs": [
+        {
+          "code": "IODSAT1",
+          "name": "NFET_01~IODSAT1_NOM",
+          "source_key": "ID_POINT01",
+          "enabled": true
+        },
+        {
+          "code": "IODSAT2",
+          "name": "NFET_01~IODSAT2_NOM",
+          "source_key": "ID_POINT02",
+          "enabled": true
+        },
+        {
+          "code": "IODSAT3",
+          "name": "NFET_01~IODSAT3_NOM",
+          "source_key": "ID_POINT03",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "DRAIN_PIN": "1",
+        "GATE_PIN": "2",
+        "SOURCE_PIN": "3",
+        "BULK_PIN": "4",
+        "POINT_COUNT": 3,
+        "ID_COMP": 0.001,
+        "IG_COMP": 0.001,
+        "DELAY_S": 0.001,
+        "INTEGRATION": "SHORT",
+        "VD": "0.8",
+        "VG": "0.8",
+        "VS": "0",
+        "VB": "0"
+      },
+      "param_owners": {
+        "POINT_COUNT": "test",
+        "ID_COMP": "test",
+        "IG_COMP": "test",
+        "DELAY_S": "test",
+        "INTEGRATION": "test",
+        "VD": "device",
+        "VG": "device",
+        "VS": "device",
+        "VB": "device"
+      }
+    },
+    {
+      "item_key": "TEG_M01.NFET_01.HV.IOFF",
+      "seq": 6,
+      "module": "TEG_M01",
+      "dut": "NFET_01",
+      "group": "HV",
+      "dut_type": "FET",
+      "subtype": null,
+      "meas_code": "IOFF",
+      "sdk_algorithm": "dc_parametric_pin_table",
+      "outputs": [
+        {
+          "code": "IDOFF",
+          "name": "NFET_01~IDOFF_HV",
+          "source_key": "MEAS_VALUE01",
+          "enabled": true
+        },
+        {
+          "code": "IGOFF",
+          "name": "NFET_01~IGOFF_HV",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "ISOFF",
+          "name": "NFET_01~ISOFF_HV",
+          "source_key": "MEAS_VALUE03",
+          "enabled": true
+        },
+        {
+          "code": "IBOFF",
+          "name": "NFET_01~IBOFF_HV",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "PIN01": "1",
+        "PIN02": "2",
+        "PIN03": "3",
+        "PIN04": "4",
+        "FORCE_VALUE": "1.1,0,0,0",
+        "MODE": "FVMI,FVMI,FVMI,FVMI",
+        "FORCE_COMP": "1E-1,1E-1,1E-1,1E-1",
+        "MEAS_RANGE": "1E-6,1E-6,1E-6,1E-6",
+        "INTEGRATION": "SHORT,SHORT,SHORT,SHORT",
+        "INSTRUMENT": "PSMU,PSMU,PSMU,PSMU",
+        "DELAY_S": 0.001
+      },
+      "param_owners": {
+        "FORCE_VALUE": "device",
+        "MODE": "test",
+        "FORCE_COMP": "test",
+        "MEAS_RANGE": "test",
+        "INTEGRATION": "test",
+        "INSTRUMENT": "test",
+        "DELAY_S": "test"
+      }
+    },
+    {
+      "item_key": "TEG_M01.NFET_01.HV.VT",
+      "seq": 7,
+      "module": "TEG_M01",
+      "dut": "NFET_01",
+      "group": "HV",
+      "dut_type": "FET",
+      "subtype": null,
+      "meas_code": "VT",
+      "sdk_algorithm": "threshold_search_fet8",
+      "outputs": [
+        {
+          "code": "VTLIN",
+          "name": "NFET_01~VTLIN_HV",
+          "source_key": "VT_LIN",
+          "enabled": true
+        },
+        {
+          "code": "VTSAT",
+          "name": "NFET_01~VTSAT_HV",
+          "source_key": "VT_SAT",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "DRAIN_PIN": "1",
+        "GATE_PIN": "2",
+        "SOURCE_PIN": "3",
+        "BULK_PIN": "4",
+        "VD_LIN": 0.05,
+        "VD_SAT": 1.1,
+        "VG_START": 0,
+        "VG_STOP": 1.1,
+        "I_TARGET": 0.000001,
+        "W": 1,
+        "L": 0.1,
+        "Num": 1,
+        "SEARCH_MODE": "BOTH",
+        "ID_COMP": 0.001,
+        "IG_COMP": 0.001,
+        "DELAY_S": 0.001,
+        "INTEGRATION": "SHORT"
+      },
+      "param_owners": {
+        "VD_LIN": "device",
+        "VD_SAT": "device",
+        "VG_START": "device",
+        "VG_STOP": "device",
+        "I_TARGET": "device",
+        "W": "device",
+        "L": "device",
+        "Num": "device",
+        "SEARCH_MODE": "device",
+        "ID_COMP": "test",
+        "IG_COMP": "test",
+        "DELAY_S": "test",
+        "INTEGRATION": "test"
+      }
+    },
+    {
+      "item_key": "TEG_M01.NFET_01.HV.SS",
+      "seq": 8,
+      "module": "TEG_M01",
+      "dut": "NFET_01",
+      "group": "HV",
+      "dut_type": "FET",
+      "subtype": null,
+      "meas_code": "SS",
+      "sdk_algorithm": "iv_multi_bias_fet_8",
+      "outputs": [
+        {
+          "code": "IS1",
+          "name": "NFET_01~IS1_HV",
+          "source_key": "IS_POINT01",
+          "enabled": true
+        },
+        {
+          "code": "IS2",
+          "name": "NFET_01~IS2_HV",
+          "source_key": "IS_POINT02",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "DRAIN_PIN": "1",
+        "GATE_PIN": "2",
+        "SOURCE_PIN": "3",
+        "BULK_PIN": "4",
+        "POINT_COUNT": 2,
+        "ID_COMP": 0.001,
+        "IG_COMP": 0.001,
+        "DELAY_S": 0.001,
+        "INTEGRATION": "SHORT",
+        "VD": "0.05",
+        "VG": "0",
+        "VS": "0",
+        "VB": "0"
+      },
+      "param_owners": {
+        "POINT_COUNT": "test",
+        "ID_COMP": "test",
+        "IG_COMP": "test",
+        "DELAY_S": "test",
+        "INTEGRATION": "test",
+        "VD": "device",
+        "VG": "device",
+        "VS": "device",
+        "VB": "device"
+      }
+    },
+    {
+      "item_key": "TEG_M01.NFET_01.HV.IDLIN",
+      "seq": 9,
+      "module": "TEG_M01",
+      "dut": "NFET_01",
+      "group": "HV",
+      "dut_type": "FET",
+      "subtype": null,
+      "meas_code": "IDLIN",
+      "sdk_algorithm": "iv_multi_bias_fet_8",
+      "outputs": [
+        {
+          "code": "IODLIN1",
+          "name": "NFET_01~IODLIN1_HV",
+          "source_key": "ID_POINT01",
+          "enabled": true
+        },
+        {
+          "code": "IODLIN2",
+          "name": "NFET_01~IODLIN2_HV",
+          "source_key": "ID_POINT02",
+          "enabled": true
+        },
+        {
+          "code": "IODLIN3",
+          "name": "NFET_01~IODLIN3_HV",
+          "source_key": "ID_POINT03",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "DRAIN_PIN": "1",
+        "GATE_PIN": "2",
+        "SOURCE_PIN": "3",
+        "BULK_PIN": "4",
+        "POINT_COUNT": 3,
+        "ID_COMP": 0.001,
+        "IG_COMP": 0.001,
+        "DELAY_S": 0.001,
+        "INTEGRATION": "SHORT",
+        "VD": "0.05",
+        "VG": "1.1",
+        "VS": "0",
+        "VB": "0"
+      },
+      "param_owners": {
+        "POINT_COUNT": "test",
+        "ID_COMP": "test",
+        "IG_COMP": "test",
+        "DELAY_S": "test",
+        "INTEGRATION": "test",
+        "VD": "device",
+        "VG": "device",
+        "VS": "device",
+        "VB": "device"
+      }
+    },
+    {
+      "item_key": "TEG_M01.NFET_01.HV.IDSAT",
+      "seq": 10,
+      "module": "TEG_M01",
+      "dut": "NFET_01",
+      "group": "HV",
+      "dut_type": "FET",
+      "subtype": null,
+      "meas_code": "IDSAT",
+      "sdk_algorithm": "iv_multi_bias_fet_8",
+      "outputs": [
+        {
+          "code": "IODSAT1",
+          "name": "NFET_01~IODSAT1_HV",
+          "source_key": "ID_POINT01",
+          "enabled": true
+        },
+        {
+          "code": "IODSAT2",
+          "name": "NFET_01~IODSAT2_HV",
+          "source_key": "ID_POINT02",
+          "enabled": true
+        },
+        {
+          "code": "IODSAT3",
+          "name": "NFET_01~IODSAT3_HV",
+          "source_key": "ID_POINT03",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "DRAIN_PIN": "1",
+        "GATE_PIN": "2",
+        "SOURCE_PIN": "3",
+        "BULK_PIN": "4",
+        "POINT_COUNT": 3,
+        "ID_COMP": 0.001,
+        "IG_COMP": 0.001,
+        "DELAY_S": 0.001,
+        "INTEGRATION": "SHORT",
+        "VD": "1.1",
+        "VG": "1.1",
+        "VS": "0",
+        "VB": "0"
+      },
+      "param_owners": {
+        "POINT_COUNT": "test",
+        "ID_COMP": "test",
+        "IG_COMP": "test",
+        "DELAY_S": "test",
+        "INTEGRATION": "test",
+        "VD": "device",
+        "VG": "device",
+        "VS": "device",
+        "VB": "device"
+      }
+    },
+    {
+      "item_key": "TEG_M01.PFET_01.DEFAULT.IOFF",
+      "seq": 11,
+      "module": "TEG_M01",
+      "dut": "PFET_01",
+      "group": "DEFAULT",
+      "dut_type": "FET",
+      "subtype": null,
+      "meas_code": "IOFF",
+      "sdk_algorithm": "dc_parametric_pin_table",
+      "outputs": [
+        {
+          "code": "IDOFF",
+          "name": "PFET_01~IDOFF",
+          "source_key": "MEAS_VALUE01",
+          "enabled": true
+        },
+        {
+          "code": "IGOFF",
+          "name": "PFET_01~IGOFF",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "ISOFF",
+          "name": "PFET_01~ISOFF",
+          "source_key": "MEAS_VALUE03",
+          "enabled": true
+        },
+        {
+          "code": "IBOFF",
+          "name": "PFET_01~IBOFF",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "PIN01": "1",
+        "PIN02": "2",
+        "PIN03": "3",
+        "PIN04": "4",
+        "FORCE_VALUE": "-0.8,0,0,0",
+        "MODE": "FVMI,FVMI,FVMI,FVMI",
+        "FORCE_COMP": "1E-1,1E-1,1E-1,1E-1",
+        "MEAS_RANGE": "1E-6,1E-6,1E-6,1E-6",
+        "INTEGRATION": "SHORT,SHORT,SHORT,SHORT",
+        "INSTRUMENT": "PSMU,PSMU,PSMU,PSMU",
+        "DELAY_S": 0.001
+      },
+      "param_owners": {
+        "FORCE_VALUE": "device",
+        "MODE": "test",
+        "FORCE_COMP": "test",
+        "MEAS_RANGE": "test",
+        "INTEGRATION": "test",
+        "INSTRUMENT": "test",
+        "DELAY_S": "test"
+      }
+    },
+    {
+      "item_key": "TEG_M01.PFET_01.DEFAULT.VT",
+      "seq": 12,
+      "module": "TEG_M01",
+      "dut": "PFET_01",
+      "group": "DEFAULT",
+      "dut_type": "FET",
+      "subtype": null,
+      "meas_code": "VT",
+      "sdk_algorithm": "threshold_search_fet8",
+      "outputs": [
+        {
+          "code": "VTLIN",
+          "name": "PFET_01~VTLIN",
+          "source_key": "VT_LIN",
+          "enabled": true
+        },
+        {
+          "code": "VTSAT",
+          "name": "PFET_01~VTSAT",
+          "source_key": "VT_SAT",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "DRAIN_PIN": "1",
+        "GATE_PIN": "2",
+        "SOURCE_PIN": "3",
+        "BULK_PIN": "4",
+        "VD_LIN": -0.05,
+        "VD_SAT": -0.8,
+        "VG_START": 0,
+        "VG_STOP": -0.8,
+        "I_TARGET": 0.000001,
+        "W": 1,
+        "L": 0.1,
+        "Num": 1,
+        "SEARCH_MODE": "BOTH",
+        "ID_COMP": 0.001,
+        "IG_COMP": 0.001,
+        "DELAY_S": 0.001,
+        "INTEGRATION": "SHORT"
+      },
+      "param_owners": {
+        "VD_LIN": "device",
+        "VD_SAT": "device",
+        "VG_START": "device",
+        "VG_STOP": "device",
+        "I_TARGET": "device",
+        "W": "device",
+        "L": "device",
+        "Num": "device",
+        "SEARCH_MODE": "device",
+        "ID_COMP": "test",
+        "IG_COMP": "test",
+        "DELAY_S": "test",
+        "INTEGRATION": "test"
+      }
+    },
+    {
+      "item_key": "TEG_M01.PFET_01.DEFAULT.SS",
+      "seq": 13,
+      "module": "TEG_M01",
+      "dut": "PFET_01",
+      "group": "DEFAULT",
+      "dut_type": "FET",
+      "subtype": null,
+      "meas_code": "SS",
+      "sdk_algorithm": "iv_multi_bias_fet_8",
+      "outputs": [
+        {
+          "code": "IS1",
+          "name": "PFET_01~IS1",
+          "source_key": "IS_POINT01",
+          "enabled": true
+        },
+        {
+          "code": "IS2",
+          "name": "PFET_01~IS2",
+          "source_key": "IS_POINT02",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "DRAIN_PIN": "1",
+        "GATE_PIN": "2",
+        "SOURCE_PIN": "3",
+        "BULK_PIN": "4",
+        "POINT_COUNT": 2,
+        "ID_COMP": 0.001,
+        "IG_COMP": 0.001,
+        "DELAY_S": 0.001,
+        "INTEGRATION": "SHORT",
+        "VD": "-0.05",
+        "VG": "0",
+        "VS": "0",
+        "VB": "0"
+      },
+      "param_owners": {
+        "POINT_COUNT": "test",
+        "ID_COMP": "test",
+        "IG_COMP": "test",
+        "DELAY_S": "test",
+        "INTEGRATION": "test",
+        "VD": "device",
+        "VG": "device",
+        "VS": "device",
+        "VB": "device"
+      }
+    },
+    {
+      "item_key": "TEG_M01.PFET_01.DEFAULT.IDLIN",
+      "seq": 14,
+      "module": "TEG_M01",
+      "dut": "PFET_01",
+      "group": "DEFAULT",
+      "dut_type": "FET",
+      "subtype": null,
+      "meas_code": "IDLIN",
+      "sdk_algorithm": "iv_multi_bias_fet_8",
+      "outputs": [
+        {
+          "code": "IODLIN1",
+          "name": "PFET_01~IODLIN1",
+          "source_key": "ID_POINT01",
+          "enabled": true
+        },
+        {
+          "code": "IODLIN2",
+          "name": "PFET_01~IODLIN2",
+          "source_key": "ID_POINT02",
+          "enabled": true
+        },
+        {
+          "code": "IODLIN3",
+          "name": "PFET_01~IODLIN3",
+          "source_key": "ID_POINT03",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "DRAIN_PIN": "1",
+        "GATE_PIN": "2",
+        "SOURCE_PIN": "3",
+        "BULK_PIN": "4",
+        "POINT_COUNT": 3,
+        "ID_COMP": 0.001,
+        "IG_COMP": 0.001,
+        "DELAY_S": 0.001,
+        "INTEGRATION": "SHORT",
+        "VD": "-0.05",
+        "VG": "-0.8",
+        "VS": "0",
+        "VB": "0"
+      },
+      "param_owners": {
+        "POINT_COUNT": "test",
+        "ID_COMP": "test",
+        "IG_COMP": "test",
+        "DELAY_S": "test",
+        "INTEGRATION": "test",
+        "VD": "device",
+        "VG": "device",
+        "VS": "device",
+        "VB": "device"
+      }
+    },
+    {
+      "item_key": "TEG_M01.PFET_01.DEFAULT.IDSAT",
+      "seq": 15,
+      "module": "TEG_M01",
+      "dut": "PFET_01",
+      "group": "DEFAULT",
+      "dut_type": "FET",
+      "subtype": null,
+      "meas_code": "IDSAT",
+      "sdk_algorithm": "iv_multi_bias_fet_8",
+      "outputs": [
+        {
+          "code": "IODSAT1",
+          "name": "PFET_01~IODSAT1",
+          "source_key": "ID_POINT01",
+          "enabled": true
+        },
+        {
+          "code": "IODSAT2",
+          "name": "PFET_01~IODSAT2",
+          "source_key": "ID_POINT02",
+          "enabled": true
+        },
+        {
+          "code": "IODSAT3",
+          "name": "PFET_01~IODSAT3",
+          "source_key": "ID_POINT03",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "DRAIN_PIN": "1",
+        "GATE_PIN": "2",
+        "SOURCE_PIN": "3",
+        "BULK_PIN": "4",
+        "POINT_COUNT": 3,
+        "ID_COMP": 0.001,
+        "IG_COMP": 0.001,
+        "DELAY_S": 0.001,
+        "INTEGRATION": "SHORT",
+        "VD": "-0.8",
+        "VG": "-0.8",
+        "VS": "0",
+        "VB": "0"
+      },
+      "param_owners": {
+        "POINT_COUNT": "test",
+        "ID_COMP": "test",
+        "IG_COMP": "test",
+        "DELAY_S": "test",
+        "INTEGRATION": "test",
+        "VD": "device",
+        "VG": "device",
+        "VS": "device",
+        "VB": "device"
+      }
+    },
+    {
+      "item_key": "TEG_M01.NFET_G.DEFAULT.IOFF",
+      "seq": 16,
+      "module": "TEG_M01",
+      "dut": "NFET_G",
+      "group": "DEFAULT",
+      "dut_type": "FET",
+      "subtype": null,
+      "meas_code": "IOFF",
+      "sdk_algorithm": "dc_parametric_pin_table",
+      "outputs": [
+        {
+          "code": "IDOFF",
+          "name": "NFET_G~IDOFF",
+          "source_key": "MEAS_VALUE01",
+          "enabled": true
+        },
+        {
+          "code": "IGOFF",
+          "name": "NFET_G~IGOFF",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "ISOFF",
+          "name": "NFET_G~ISOFF",
+          "source_key": "MEAS_VALUE03",
+          "enabled": true
+        },
+        {
+          "code": "IBOFF",
+          "name": "NFET_G~IBOFF",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "PIN01": "1 3",
+        "PIN02": "2",
+        "PIN03": "4",
+        "PIN04": "5",
+        "FORCE_VALUE": "0.8,0,0,0",
+        "MODE": "FVMI,FVMI,FVMI,FVMI",
+        "FORCE_COMP": "1E-1,1E-1,1E-1,1E-1",
+        "MEAS_RANGE": "1E-6,1E-6,1E-6,1E-6",
+        "INTEGRATION": "SHORT,SHORT,SHORT,SHORT",
+        "INSTRUMENT": "PSMU,PSMU,PSMU,PSMU",
+        "DELAY_S": 0.001
+      },
+      "param_owners": {
+        "FORCE_VALUE": "device",
+        "MODE": "test",
+        "FORCE_COMP": "test",
+        "MEAS_RANGE": "test",
+        "INTEGRATION": "test",
+        "INSTRUMENT": "test",
+        "DELAY_S": "test"
+      }
+    },
+    {
+      "item_key": "TEG_M01.NFET_G.DEFAULT.VT",
+      "seq": 17,
+      "module": "TEG_M01",
+      "dut": "NFET_G",
+      "group": "DEFAULT",
+      "dut_type": "FET",
+      "subtype": null,
+      "meas_code": "VT",
+      "sdk_algorithm": "threshold_search_fet8",
+      "outputs": [
+        {
+          "code": "VTLIN",
+          "name": "NFET_G~VTLIN",
+          "source_key": "VT_LIN",
+          "enabled": true
+        },
+        {
+          "code": "VTSAT",
+          "name": "NFET_G~VTSAT",
+          "source_key": "VT_SAT",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "DRAIN_PIN": "1 3",
+        "GATE_PIN": "2",
+        "SOURCE_PIN": "4",
+        "BULK_PIN": "5",
+        "VD_LIN": 0.05,
+        "VD_SAT": 0.8,
+        "VG_START": 0,
+        "VG_STOP": 0.8,
+        "I_TARGET": 0.000001,
+        "W": 1,
+        "L": 0.1,
+        "Num": 1,
+        "SEARCH_MODE": "BOTH",
+        "ID_COMP": 0.001,
+        "IG_COMP": 0.001,
+        "DELAY_S": 0.001,
+        "INTEGRATION": "SHORT"
+      },
+      "param_owners": {
+        "VD_LIN": "device",
+        "VD_SAT": "device",
+        "VG_START": "device",
+        "VG_STOP": "device",
+        "I_TARGET": "device",
+        "W": "device",
+        "L": "device",
+        "Num": "device",
+        "SEARCH_MODE": "device",
+        "ID_COMP": "test",
+        "IG_COMP": "test",
+        "DELAY_S": "test",
+        "INTEGRATION": "test"
+      }
+    },
+    {
+      "item_key": "TEG_M01.NFET_G.DEFAULT.SS",
+      "seq": 18,
+      "module": "TEG_M01",
+      "dut": "NFET_G",
+      "group": "DEFAULT",
+      "dut_type": "FET",
+      "subtype": null,
+      "meas_code": "SS",
+      "sdk_algorithm": "iv_multi_bias_fet_8",
+      "outputs": [
+        {
+          "code": "IS1",
+          "name": "NFET_G~IS1",
+          "source_key": "IS_POINT01",
+          "enabled": true
+        },
+        {
+          "code": "IS2",
+          "name": "NFET_G~IS2",
+          "source_key": "IS_POINT02",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "DRAIN_PIN": "1 3",
+        "GATE_PIN": "2",
+        "SOURCE_PIN": "4",
+        "BULK_PIN": "5",
+        "POINT_COUNT": 2,
+        "ID_COMP": 0.001,
+        "IG_COMP": 0.001,
+        "DELAY_S": 0.001,
+        "INTEGRATION": "SHORT",
+        "VD": "0.05",
+        "VG": "0",
+        "VS": "0",
+        "VB": "0"
+      },
+      "param_owners": {
+        "POINT_COUNT": "test",
+        "ID_COMP": "test",
+        "IG_COMP": "test",
+        "DELAY_S": "test",
+        "INTEGRATION": "test",
+        "VD": "device",
+        "VG": "device",
+        "VS": "device",
+        "VB": "device"
+      }
+    },
+    {
+      "item_key": "TEG_M01.NFET_G.DEFAULT.IDLIN",
+      "seq": 19,
+      "module": "TEG_M01",
+      "dut": "NFET_G",
+      "group": "DEFAULT",
+      "dut_type": "FET",
+      "subtype": null,
+      "meas_code": "IDLIN",
+      "sdk_algorithm": "iv_multi_bias_fet_8",
+      "outputs": [
+        {
+          "code": "IODLIN1",
+          "name": "NFET_G~IODLIN1",
+          "source_key": "ID_POINT01",
+          "enabled": true
+        },
+        {
+          "code": "IODLIN2",
+          "name": "NFET_G~IODLIN2",
+          "source_key": "ID_POINT02",
+          "enabled": true
+        },
+        {
+          "code": "IODLIN3",
+          "name": "NFET_G~IODLIN3",
+          "source_key": "ID_POINT03",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "DRAIN_PIN": "1 3",
+        "GATE_PIN": "2",
+        "SOURCE_PIN": "4",
+        "BULK_PIN": "5",
+        "POINT_COUNT": 3,
+        "ID_COMP": 0.001,
+        "IG_COMP": 0.001,
+        "DELAY_S": 0.001,
+        "INTEGRATION": "SHORT",
+        "VD": "0.05",
+        "VG": "0.8",
+        "VS": "0",
+        "VB": "0"
+      },
+      "param_owners": {
+        "POINT_COUNT": "test",
+        "ID_COMP": "test",
+        "IG_COMP": "test",
+        "DELAY_S": "test",
+        "INTEGRATION": "test",
+        "VD": "device",
+        "VG": "device",
+        "VS": "device",
+        "VB": "device"
+      }
+    },
+    {
+      "item_key": "TEG_M01.NFET_G.DEFAULT.IDSAT",
+      "seq": 20,
+      "module": "TEG_M01",
+      "dut": "NFET_G",
+      "group": "DEFAULT",
+      "dut_type": "FET",
+      "subtype": null,
+      "meas_code": "IDSAT",
+      "sdk_algorithm": "iv_multi_bias_fet_8",
+      "outputs": [
+        {
+          "code": "IODSAT1",
+          "name": "NFET_G~IODSAT1",
+          "source_key": "ID_POINT01",
+          "enabled": true
+        },
+        {
+          "code": "IODSAT2",
+          "name": "NFET_G~IODSAT2",
+          "source_key": "ID_POINT02",
+          "enabled": true
+        },
+        {
+          "code": "IODSAT3",
+          "name": "NFET_G~IODSAT3",
+          "source_key": "ID_POINT03",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "DRAIN_PIN": "1 3",
+        "GATE_PIN": "2",
+        "SOURCE_PIN": "4",
+        "BULK_PIN": "5",
+        "POINT_COUNT": 3,
+        "ID_COMP": 0.001,
+        "IG_COMP": 0.001,
+        "DELAY_S": 0.001,
+        "INTEGRATION": "SHORT",
+        "VD": "0.8",
+        "VG": "0.8",
+        "VS": "0",
+        "VB": "0"
+      },
+      "param_owners": {
+        "POINT_COUNT": "test",
+        "ID_COMP": "test",
+        "IG_COMP": "test",
+        "DELAY_S": "test",
+        "INTEGRATION": "test",
+        "VD": "device",
+        "VG": "device",
+        "VS": "device",
+        "VB": "device"
+      }
+    },
+    {
+      "item_key": "TEG_M01.R_01.DEFAULT.RS2T",
+      "seq": 21,
+      "module": "TEG_M01",
+      "dut": "R_01",
+      "group": "DEFAULT",
+      "dut_type": "RES_2T",
+      "subtype": null,
+      "meas_code": "RS2T",
+      "sdk_algorithm": "resistance_pin_table",
+      "outputs": [
+        {
+          "code": "RS2T",
+          "name": "R_01~RS2T",
+          "source_key": "RESISTANCE01",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "PIN01": "1",
+        "PIN02": "2",
+        "FORCE_COMP": 0.0001,
+        "MODE": "FIMV",
+        "INSTRUMENT": "PSMU",
+        "OFFSET_ENABLE": 0,
+        "DELAY_S": 0.001
+      },
+      "param_owners": {
+        "FORCE_COMP": "device",
+        "MODE": "test",
+        "INSTRUMENT": "test",
+        "OFFSET_ENABLE": "test",
+        "DELAY_S": "test"
+      }
+    },
+    {
+      "item_key": "TEG_M01.R_02.DEFAULT.RS4T",
+      "seq": 22,
+      "module": "TEG_M01",
+      "dut": "R_02",
+      "group": "DEFAULT",
+      "dut_type": "RES_4T",
+      "subtype": null,
+      "meas_code": "RS4T",
+      "sdk_algorithm": "resistance_pin_table",
+      "outputs": [
+        {
+          "code": "RS4T",
+          "name": "R_02~RS4T",
+          "source_key": "RESISTANCE03",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "PIN01": "1",
+        "PIN02": "2",
+        "PIN03": "3",
+        "PIN04": "4",
+        "FORCE_COMP": 0.0001,
+        "MODE": "FIMV",
+        "INSTRUMENT": "PSMU",
+        "OFFSET_ENABLE": 0,
+        "DELAY_S": 0.001,
+        "KELVIN_DIFF": 1
+      },
+      "param_owners": {
+        "FORCE_COMP": "device",
+        "MODE": "test",
+        "INSTRUMENT": "test",
+        "OFFSET_ENABLE": "test",
+        "DELAY_S": "test",
+        "KELVIN_DIFF": "test"
+      }
+    },
+    {
+      "item_key": "TEG_M01.NFET_BTI_01.DEFAULT.BTI_VSENSE",
+      "seq": 23,
+      "module": "TEG_M01",
+      "dut": "NFET_BTI_01",
+      "group": "DEFAULT",
+      "dut_type": "BTI",
+      "subtype": null,
+      "meas_code": "BTI_VSENSE",
+      "sdk_algorithm": "threshold_search_fet8",
+      "outputs": [
+        {
+          "code": "VSENSE",
+          "name": "NFET_BTI_01~VSENSE",
+          "source_key": "VT_SAT",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "DRAIN_PIN": "1",
+        "GATE_PIN": "2",
+        "SOURCE_PIN": "3",
+        "BULK_PIN": "4",
+        "vdd": 0.8,
+        "width": 1,
+        "length": 0.1,
+        "num": 1,
+        "polarity": "N"
+      },
+      "param_owners": {
+        "vdd": "device",
+        "width": "device",
+        "length": "device",
+        "num": "device",
+        "polarity": "device"
+      }
+    },
+    {
+      "item_key": "TEG_M01.C_01.DEFAULT.CAP",
+      "seq": 24,
+      "module": "TEG_M01",
+      "dut": "C_01",
+      "group": "DEFAULT",
+      "dut_type": "CAP",
+      "subtype": null,
+      "meas_code": "CAP",
+      "sdk_algorithm": "capacitance_2term",
+      "outputs": [
+        {
+          "code": "CAP",
+          "name": "C_01~CAP",
+          "source_key": "CAP",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "CMU_HIGH_PIN": "1",
+        "CMU_LOW_PIN": "2",
+        "CMU_GUARD_PIN": "3"
+      },
+      "param_owners": {}
+    },
+    {
+      "item_key": "TEG_M01.Q_01.DEFAULT.VBE",
+      "seq": 25,
+      "module": "TEG_M01",
+      "dut": "Q_01",
+      "group": "DEFAULT",
+      "dut_type": "BJT",
+      "subtype": null,
+      "meas_code": "VBE",
+      "sdk_algorithm": "dc_parametric_pin_table",
+      "outputs": [
+        {
+          "code": "VE",
+          "name": "Q_01~VE",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "VB",
+          "name": "Q_01~VB",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {},
+      "param_owners": {}
+    },
+    {
+      "item_key": "TEG_M01.LK_01.DEFAULT.PIN_LEAK",
+      "seq": 26,
+      "module": "TEG_M01",
+      "dut": "LK_01",
+      "group": "DEFAULT",
+      "dut_type": "LEAK",
+      "subtype": null,
+      "meas_code": "PIN_LEAK",
+      "sdk_algorithm": "dc_parametric_pin_table",
+      "outputs": [
+        {
+          "code": "ILEAK_P1",
+          "name": "LK_01~ILEAK_P1",
+          "source_key": "MEAS_VALUE01",
+          "enabled": true
+        },
+        {
+          "code": "ILEAK_P2",
+          "name": "LK_01~ILEAK_P2",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "ILEAK_P3",
+          "name": "LK_01~ILEAK_P3",
+          "source_key": "MEAS_VALUE03",
+          "enabled": true
+        },
+        {
+          "code": "ILEAK_P4",
+          "name": "LK_01~ILEAK_P4",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        },
+        {
+          "code": "ILEAK_P5",
+          "name": "LK_01~ILEAK_P5",
+          "source_key": "MEAS_VALUE05",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "PIN01": "1",
+        "PIN02": "2",
+        "PIN03": "3",
+        "PIN04": "4",
+        "PIN05": "5"
+      },
+      "param_owners": {}
+    },
+    {
+      "item_key": "TEG_M01.PCHK_01.DEFAULT.PCHK_LKG",
+      "seq": 27,
+      "module": "TEG_M01",
+      "dut": "PCHK_01",
+      "group": "DEFAULT",
+      "dut_type": "PCHK",
+      "subtype": null,
+      "meas_code": "PCHK_LKG",
+      "sdk_algorithm": "dc_parametric_pin_table",
+      "outputs": [
+        {
+          "code": "PCHKLKG",
+          "name": "PCHK_01~PCHKLKG",
+          "source_key": "MEAS_VALUE01",
+          "enabled": true
+        },
+        {
+          "code": "PCHKLKG_P2",
+          "name": "PCHK_01~PCHKLKG_P2",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "PCHKLKG_P3",
+          "name": "PCHK_01~PCHKLKG_P3",
+          "source_key": "MEAS_VALUE03",
+          "enabled": true
+        },
+        {
+          "code": "PCHKLKG_P4",
+          "name": "PCHK_01~PCHKLKG_P4",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "PIN01": "1",
+        "PIN02": "2",
+        "PIN03": "3",
+        "PIN04": "4"
+      },
+      "param_owners": {}
+    },
+    {
+      "item_key": "TEG_M01.PCHK_01.DEFAULT.PCHK_RES",
+      "seq": 28,
+      "module": "TEG_M01",
+      "dut": "PCHK_01",
+      "group": "DEFAULT",
+      "dut_type": "PCHK",
+      "subtype": null,
+      "meas_code": "PCHK_RES",
+      "sdk_algorithm": "resistance_pin_table",
+      "outputs": [
+        {
+          "code": "PCHKRES",
+          "name": "PCHK_01~PCHKRES",
+          "source_key": "RESISTANCE01",
+          "enabled": true
+        },
+        {
+          "code": "PCHKRES_P2",
+          "name": "PCHK_01~PCHKRES_P2",
+          "source_key": "RESISTANCE02",
+          "enabled": true
+        },
+        {
+          "code": "PCHKRES_P3",
+          "name": "PCHK_01~PCHKRES_P3",
+          "source_key": "RESISTANCE03",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "PIN01": "1",
+        "PIN02": "2",
+        "PIN03": "3",
+        "PIN04": "4"
+      },
+      "param_owners": {}
+    },
+    {
+      "item_key": "TEG_M01.BD_01.DEFAULT.BV",
+      "seq": 29,
+      "module": "TEG_M01",
+      "dut": "BD_01",
+      "group": "DEFAULT",
+      "dut_type": "BDV",
+      "subtype": null,
+      "meas_code": "BV",
+      "sdk_algorithm": "resistance_pin_table",
+      "outputs": [
+        {
+          "code": "BV",
+          "name": "BD_01~BV",
+          "source_key": "MEAS_VALUE01",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {},
+      "param_owners": {}
+    },
+    {
+      "item_key": "TEG_M01.VR_01.DEFAULT.STAIRVBD",
+      "seq": 30,
+      "module": "TEG_M01",
+      "dut": "VR_01",
+      "group": "DEFAULT",
+      "dut_type": "VRAMP",
+      "subtype": null,
+      "meas_code": "STAIRVBD",
+      "sdk_algorithm": "ramp_capture_2term",
+      "outputs": [
+        {
+          "code": "VRAMP_V",
+          "name": "VR_01~VRAMP_V",
+          "source_key": "V_FAIL",
+          "enabled": true
+        },
+        {
+          "code": "VRAMP_I",
+          "name": "VR_01~VRAMP_I",
+          "source_key": "I_FAIL",
+          "enabled": true
+        },
+        {
+          "code": "VRAMP_TYPE",
+          "name": "VR_01~VRAMP_TYPE",
+          "source_key": "FAIL_TYPE",
+          "enabled": true
+        },
+        {
+          "code": "VRAMP_I0",
+          "name": "VR_01~VRAMP_I0",
+          "source_key": "I_FIRST",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "RAMP_PIN": "1",
+        "BASE_PIN": "2",
+        "i_comp": 0.001,
+        "vstart": 0,
+        "vstep": 0.1,
+        "vstop": 2
+      },
+      "param_owners": {
+        "i_comp": "device",
+        "vstart": "device",
+        "vstep": "device",
+        "vstop": "device"
+      }
+    },
+    {
+      "item_key": "TEG_M01.VR_01.DEFAULT.SILCVBD",
+      "seq": 31,
+      "module": "TEG_M01",
+      "dut": "VR_01",
+      "group": "DEFAULT",
+      "dut_type": "VRAMP",
+      "subtype": null,
+      "meas_code": "SILCVBD",
+      "sdk_algorithm": "stress_ramp_2term",
+      "outputs": [
+        {
+          "code": "VRAMP_I0",
+          "name": "VR_01~VRAMP_I0",
+          "source_key": "VRAMP_I0",
+          "enabled": true
+        },
+        {
+          "code": "VRAMP_IF",
+          "name": "VR_01~VRAMP_IF",
+          "source_key": "VRAMP_IF",
+          "enabled": true
+        },
+        {
+          "code": "VRAMP_V1",
+          "name": "VR_01~VRAMP_V1",
+          "source_key": "VRAMP_V1",
+          "enabled": true
+        },
+        {
+          "code": "VRAMP_V2",
+          "name": "VR_01~VRAMP_V2",
+          "source_key": "VRAMP_V2",
+          "enabled": true
+        },
+        {
+          "code": "VRAMP_V3",
+          "name": "VR_01~VRAMP_V3",
+          "source_key": "VRAMP_V3",
+          "enabled": true
+        },
+        {
+          "code": "VRAMP_I1",
+          "name": "VR_01~VRAMP_I1",
+          "source_key": "VRAMP_I1",
+          "enabled": true
+        },
+        {
+          "code": "VRAMP_I2",
+          "name": "VR_01~VRAMP_I2",
+          "source_key": "VRAMP_I2",
+          "enabled": true
+        },
+        {
+          "code": "VRAMP_I3",
+          "name": "VR_01~VRAMP_I3",
+          "source_key": "VRAMP_I3",
+          "enabled": true
+        },
+        {
+          "code": "VRAMP_LK1",
+          "name": "VR_01~VRAMP_LK1",
+          "source_key": "VRAMP_LK1",
+          "enabled": true
+        },
+        {
+          "code": "VRAMP_LK2",
+          "name": "VR_01~VRAMP_LK2",
+          "source_key": "VRAMP_LK2",
+          "enabled": true
+        },
+        {
+          "code": "VRAMP_LK3",
+          "name": "VR_01~VRAMP_LK3",
+          "source_key": "VRAMP_LK3",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "RAMP_PIN": "1",
+        "BASE_PIN": "2",
+        "GUARD_PIN": "3",
+        "i_comp": 0.001,
+        "vstart": 0,
+        "vstep": 0.1,
+        "vstop": 2
+      },
+      "param_owners": {
+        "i_comp": "device",
+        "vstart": "device",
+        "vstep": "device",
+        "vstop": "device"
+      }
+    },
+    {
+      "item_key": "TEG_M01.LU_01.DEFAULT.LUP",
+      "seq": 32,
+      "module": "TEG_M01",
+      "dut": "LU_01",
+      "group": "DEFAULT",
+      "dut_type": "LATCHUP",
+      "subtype": null,
+      "meas_code": "LUP",
+      "sdk_algorithm": "latchup_supply_io",
+      "outputs": [
+        {
+          "code": "POINT_COUNT_RAW",
+          "name": "LU_01~POINT_COUNT_RAW",
+          "source_key": "POINT_COUNT_RAW",
+          "enabled": true
+        },
+        {
+          "code": "VTRIG",
+          "name": "LU_01~VTRIG",
+          "source_key": "VT",
+          "enabled": true
+        },
+        {
+          "code": "VHOLD",
+          "name": "LU_01~VHOLD",
+          "source_key": "VH",
+          "enabled": true
+        },
+        {
+          "code": "VTRIG_I",
+          "name": "LU_01~VTRIG_I",
+          "source_key": "VT_I",
+          "enabled": true
+        },
+        {
+          "code": "VHOLD_I",
+          "name": "LU_01~VHOLD_I",
+          "source_key": "VH_I",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "IO_PIN": "1",
+        "SUPPLY1_PIN": "2",
+        "SUPPLY2_PIN": "3",
+        "SUPPLY3_PIN": "4"
+      },
+      "param_owners": {}
+    },
+    {
+      "item_key": "TEG_M01.SRAM_N_01.DEFAULT.SNM",
+      "seq": 33,
+      "module": "TEG_M01",
+      "dut": "SRAM_N_01",
+      "group": "DEFAULT",
+      "dut_type": "SRAM_NODE",
+      "subtype": null,
+      "meas_code": "SNM",
+      "sdk_algorithm": "snm_sram6t",
+      "outputs": [
+        {
+          "code": "BCR",
+          "name": "SRAM_N_01~BCR",
+          "source_key": "SNM",
+          "enabled": true
+        },
+        {
+          "code": "BCR_L",
+          "name": "SRAM_N_01~BCR_L",
+          "source_key": "SNM_L",
+          "enabled": true
+        },
+        {
+          "code": "BCR_R",
+          "name": "SRAM_N_01~BCR_R",
+          "source_key": "SNM_R",
+          "enabled": true
+        },
+        {
+          "code": "IRD",
+          "name": "SRAM_N_01~IRD",
+          "source_key": "IREAD",
+          "enabled": true
+        },
+        {
+          "code": "IRD_L",
+          "name": "SRAM_N_01~IRD_L",
+          "source_key": "IREAD_L",
+          "enabled": true
+        },
+        {
+          "code": "IRD_R",
+          "name": "SRAM_N_01~IRD_R",
+          "source_key": "IREAD_R",
+          "enabled": true
+        },
+        {
+          "code": "IWT",
+          "name": "SRAM_N_01~IWT",
+          "source_key": "IWRITE",
+          "enabled": true
+        },
+        {
+          "code": "IRD_AVG",
+          "name": "SRAM_N_01~IRD_AVG",
+          "source_key": "IRD_AVG",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "BL1_PIN": "1",
+        "BL2_PIN": "2",
+        "NODE1_PIN": "3",
+        "NODE2_PIN": "4",
+        "VDD_PIN": "5",
+        "VSS_PIN": "6",
+        "WL_PIN": "7",
+        "vdd": 0.8
+      },
+      "param_owners": {
+        "vdd": "device"
+      }
+    },
+    {
+      "item_key": "TEG_M01.SRAM_N_01.DEFAULT.WRM",
+      "seq": 34,
+      "module": "TEG_M01",
+      "dut": "SRAM_N_01",
+      "group": "DEFAULT",
+      "dut_type": "SRAM_NODE",
+      "subtype": null,
+      "meas_code": "WRM",
+      "sdk_algorithm": "write_margin_sram6t",
+      "outputs": [
+        {
+          "code": "QWM",
+          "name": "SRAM_N_01~QWM",
+          "source_key": "QWM",
+          "enabled": true
+        },
+        {
+          "code": "QWM_L_VBL",
+          "name": "SRAM_N_01~QWM_L_VBL",
+          "source_key": "QWM_L_VBL",
+          "enabled": true
+        },
+        {
+          "code": "QWM_R_VBL",
+          "name": "SRAM_N_01~QWM_R_VBL",
+          "source_key": "QWM_R_VBL",
+          "enabled": true
+        },
+        {
+          "code": "BWM",
+          "name": "SRAM_N_01~BWM",
+          "source_key": "BWM",
+          "enabled": true
+        },
+        {
+          "code": "BWM_L_VBL",
+          "name": "SRAM_N_01~BWM_L_VBL",
+          "source_key": "BWM_L_VBL",
+          "enabled": true
+        },
+        {
+          "code": "BWM_R_VBL",
+          "name": "SRAM_N_01~BWM_R_VBL",
+          "source_key": "BWM_R_VBL",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "BL1_PIN": "1",
+        "BL2_PIN": "2",
+        "NODE1_PIN": "3",
+        "NODE2_PIN": "4",
+        "VDD_PIN": "5",
+        "VSS_PIN": "6",
+        "WL_PIN": "7",
+        "vdd": 0.8
+      },
+      "param_owners": {
+        "vdd": "device"
+      }
+    },
+    {
+      "item_key": "TEG_M01.SRAM_R_01.DEFAULT.IREAD",
+      "seq": 35,
+      "module": "TEG_M01",
+      "dut": "SRAM_R_01",
+      "group": "DEFAULT",
+      "dut_type": "SRAM_READ",
+      "subtype": null,
+      "meas_code": "IREAD",
+      "sdk_algorithm": "read_current_sram6t",
+      "outputs": [
+        {
+          "code": "IREAD",
+          "name": "SRAM_R_01~IREAD",
+          "source_key": "IREAD",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "BL_PIN": "1",
+        "PD_PIN": "2",
+        "PG_PIN": "3",
+        "PW_PIN": "4",
+        "VSS_PIN": "5"
+      },
+      "param_owners": {}
+    },
+    {
+      "item_key": "TEG_M01.SRAM_S_01.DEFAULT.ISTBY",
+      "seq": 36,
+      "module": "TEG_M01",
+      "dut": "SRAM_S_01",
+      "group": "DEFAULT",
+      "dut_type": "SRAM_STBY",
+      "subtype": null,
+      "meas_code": "ISTBY",
+      "sdk_algorithm": "dc_state_sequence_pin_table",
+      "outputs": [
+        {
+          "code": "IDD",
+          "name": "SRAM_S_01~IDD",
+          "source_key": "MEAS1_VALUE01",
+          "enabled": true
+        },
+        {
+          "code": "ISS",
+          "name": "SRAM_S_01~ISS",
+          "source_key": "MEAS1_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "IBL",
+          "name": "SRAM_S_01~IBL",
+          "source_key": "MEAS1_VALUE03",
+          "enabled": true
+        },
+        {
+          "code": "IWL",
+          "name": "SRAM_S_01~IWL",
+          "source_key": "MEAS1_VALUE04",
+          "enabled": true
+        },
+        {
+          "code": "INW",
+          "name": "SRAM_S_01~INW",
+          "source_key": "MEAS1_VALUE05",
+          "enabled": true
+        },
+        {
+          "code": "IPW",
+          "name": "SRAM_S_01~IPW",
+          "source_key": "MEAS1_VALUE06",
+          "enabled": true
+        },
+        {
+          "code": "IRBL",
+          "name": "SRAM_S_01~IRBL",
+          "source_key": "MEAS1_VALUE07",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "PIN01": "1",
+        "PIN02": "2",
+        "PIN03": "3",
+        "PIN04": "4",
+        "PIN05": "5",
+        "PIN06": "6",
+        "PIN07": "7"
+      },
+      "param_owners": {}
+    },
+    {
+      "item_key": "TEG_M01.SRAM_S_01.DEFAULT.ISTBY_TPW",
+      "seq": 37,
+      "module": "TEG_M01",
+      "dut": "SRAM_S_01",
+      "group": "DEFAULT",
+      "dut_type": "SRAM_STBY",
+      "subtype": null,
+      "meas_code": "ISTBY_TPW",
+      "sdk_algorithm": "dc_state_sequence_pin_table",
+      "outputs": [
+        {
+          "code": "IDD_H",
+          "name": "SRAM_S_01~IDD_H",
+          "source_key": "MEAS1_VALUE01",
+          "enabled": true
+        },
+        {
+          "code": "ISS_H",
+          "name": "SRAM_S_01~ISS_H",
+          "source_key": "MEAS1_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "IBLT_H",
+          "name": "SRAM_S_01~IBLT_H",
+          "source_key": "MEAS1_VALUE03",
+          "enabled": true
+        },
+        {
+          "code": "IBLC_H",
+          "name": "SRAM_S_01~IBLC_H",
+          "source_key": "MEAS1_VALUE04",
+          "enabled": true
+        },
+        {
+          "code": "IWL_H",
+          "name": "SRAM_S_01~IWL_H",
+          "source_key": "MEAS1_VALUE05",
+          "enabled": true
+        },
+        {
+          "code": "IPW_H",
+          "name": "SRAM_S_01~IPW_H",
+          "source_key": "MEAS1_VALUE06",
+          "enabled": true
+        },
+        {
+          "code": "IRBL_H",
+          "name": "SRAM_S_01~IRBL_H",
+          "source_key": "MEAS1_VALUE07",
+          "enabled": true
+        },
+        {
+          "code": "IDD_L",
+          "name": "SRAM_S_01~IDD_L",
+          "source_key": "MEAS2_VALUE01",
+          "enabled": true
+        },
+        {
+          "code": "ISS_L",
+          "name": "SRAM_S_01~ISS_L",
+          "source_key": "MEAS2_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "IBLT_L",
+          "name": "SRAM_S_01~IBLT_L",
+          "source_key": "MEAS2_VALUE03",
+          "enabled": true
+        },
+        {
+          "code": "IBLC_L",
+          "name": "SRAM_S_01~IBLC_L",
+          "source_key": "MEAS2_VALUE04",
+          "enabled": true
+        },
+        {
+          "code": "IWL_L",
+          "name": "SRAM_S_01~IWL_L",
+          "source_key": "MEAS2_VALUE05",
+          "enabled": true
+        },
+        {
+          "code": "IPW_L",
+          "name": "SRAM_S_01~IPW_L",
+          "source_key": "MEAS2_VALUE06",
+          "enabled": true
+        },
+        {
+          "code": "IRBL_L",
+          "name": "SRAM_S_01~IRBL_L",
+          "source_key": "MEAS2_VALUE07",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "PIN01": "1",
+        "PIN02": "2",
+        "PIN03": "3",
+        "PIN04": "4",
+        "PIN05": "5",
+        "PIN06": "6",
+        "PIN07": "7"
+      },
+      "param_owners": {}
+    },
+    {
+      "item_key": "TEG_M01.PG_01.DEFAULT.ISTBY_PG",
+      "seq": 38,
+      "module": "TEG_M01",
+      "dut": "PG_01",
+      "group": "DEFAULT",
+      "dut_type": "POWER_GATE",
+      "subtype": null,
+      "meas_code": "ISTBY_PG",
+      "sdk_algorithm": "dc_parametric_pin_table",
+      "outputs": [
+        {
+          "code": "IDD_PG",
+          "name": "PG_01~IDD_PG",
+          "source_key": "MEAS_VALUE01",
+          "enabled": true
+        },
+        {
+          "code": "ISS_PG",
+          "name": "PG_01~ISS_PG",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "IPW_PG",
+          "name": "PG_01~IPW_PG",
+          "source_key": "MEAS_VALUE03",
+          "enabled": true
+        },
+        {
+          "code": "INW_PG",
+          "name": "PG_01~INW_PG",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "PIN01": "1",
+        "PIN02": "2",
+        "PIN03": "3",
+        "PIN04": "4"
+      },
+      "param_owners": {}
+    },
+    {
+      "item_key": "TEG_M01.CBCM_01.DEFAULT.CBCM",
+      "seq": 39,
+      "module": "TEG_M01",
+      "dut": "CBCM_01",
+      "group": "DEFAULT",
+      "dut_type": "CBCM",
+      "subtype": null,
+      "meas_code": "CBCM",
+      "sdk_algorithm": "switching_cap_multi_node",
+      "outputs": [
+        {
+          "code": "IM1",
+          "name": "CBCM_01~IM1",
+          "source_key": "I_PHASE1",
+          "enabled": true
+        },
+        {
+          "code": "IM2",
+          "name": "CBCM_01~IM2",
+          "source_key": "I_PHASE2",
+          "enabled": true
+        },
+        {
+          "code": "CBCAP",
+          "name": "CBCM_01~CBCAP",
+          "source_key": "CBCAP",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "MEAS_PIN": "1",
+        "REF_PIN": "2",
+        "CLK1_PIN": "3",
+        "CLK2_PIN": "4"
+      },
+      "param_owners": {}
+    },
+    {
+      "item_key": "TEG_M01.CBCM6_01.DEFAULT.CBCM_6PAD",
+      "seq": 40,
+      "module": "TEG_M01",
+      "dut": "CBCM6_01",
+      "group": "DEFAULT",
+      "dut_type": "CBCM_6PAD",
+      "subtype": null,
+      "meas_code": "CBCM_6PAD",
+      "sdk_algorithm": "switching_cap_two_pad",
+      "outputs": [
+        {
+          "code": "IM1",
+          "name": "CBCM6_01~IM1",
+          "source_key": "IM1",
+          "enabled": true
+        },
+        {
+          "code": "IM2",
+          "name": "CBCM6_01~IM2",
+          "source_key": "IM2",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "MEAS_PIN": "1",
+        "CLK1_PIN": "2",
+        "CLK2_PIN": "3",
+        "REF_PIN": "4",
+        "AUX1_PIN": "5",
+        "AUX2_PIN": "6"
+      },
+      "param_owners": {}
+    },
+    {
+      "item_key": "TEG_M01.ROSC_01.DEFAULT.FREQ",
+      "seq": 41,
+      "module": "TEG_M01",
+      "dut": "ROSC_01",
+      "group": "DEFAULT",
+      "dut_type": "ROSC",
+      "subtype": null,
+      "meas_code": "FREQ",
+      "sdk_algorithm": "frequency_ring_oscillator",
+      "outputs": [
+        {
+          "code": "FREQ",
+          "name": "ROSC_01~FREQ",
+          "source_key": "FREQ",
+          "enabled": true
+        },
+        {
+          "code": "IDDQ",
+          "name": "ROSC_01~IDDQ",
+          "source_key": "IDD_QUIET",
+          "enabled": true
+        },
+        {
+          "code": "IDDA",
+          "name": "ROSC_01~IDDA",
+          "source_key": "IDDA",
+          "enabled": true
+        },
+        {
+          "code": "IDRIVE",
+          "name": "ROSC_01~IDRIVE",
+          "source_key": "IDRIVE",
+          "enabled": true
+        },
+        {
+          "code": "ACREFF",
+          "name": "ROSC_01~ACREFF",
+          "source_key": "ACREFF",
+          "enabled": true
+        },
+        {
+          "code": "CEFF",
+          "name": "ROSC_01~CEFF",
+          "source_key": "CEFF",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {
+        "VDD_PIN": "1",
+        "EN_PIN": "2",
+        "OSC_OUT_PIN": "3",
+        "SUP_A_PIN": "4",
+        "SUP_B_PIN": "5",
+        "vdd": 0.8
+      },
+      "param_owners": {
+        "vdd": "device"
+      }
+    },
+    {
+      "item_key": "TEG_M01.INV_01.DEFAULT.HOLD",
+      "seq": 42,
+      "module": "TEG_M01",
+      "dut": "INV_01",
+      "group": "DEFAULT",
+      "dut_type": "INV_CHAIN",
+      "subtype": null,
+      "meas_code": "HOLD",
+      "sdk_algorithm": "dc_parametric_pin_table",
+      "outputs": [
+        {
+          "code": "IDDA_13",
+          "name": "INV_01~IDDA_13",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "IDDA_14",
+          "name": "INV_01~IDDA_14",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "IDDA_15",
+          "name": "INV_01~IDDA_15",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "IDDA_16",
+          "name": "INV_01~IDDA_16",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "IDDA_17",
+          "name": "INV_01~IDDA_17",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "IDDA_18",
+          "name": "INV_01~IDDA_18",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "IDDA_19",
+          "name": "INV_01~IDDA_19",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "IDDA_20",
+          "name": "INV_01~IDDA_20",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "VOUT_13",
+          "name": "INV_01~VOUT_13",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        },
+        {
+          "code": "VOUT_14",
+          "name": "INV_01~VOUT_14",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        },
+        {
+          "code": "VOUT_15",
+          "name": "INV_01~VOUT_15",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        },
+        {
+          "code": "VOUT_16",
+          "name": "INV_01~VOUT_16",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        },
+        {
+          "code": "VOUT_17",
+          "name": "INV_01~VOUT_17",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        },
+        {
+          "code": "VOUT_18",
+          "name": "INV_01~VOUT_18",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        },
+        {
+          "code": "VOUT_19",
+          "name": "INV_01~VOUT_19",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        },
+        {
+          "code": "VOUT_20",
+          "name": "INV_01~VOUT_20",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        },
+        {
+          "code": "IDDA_21",
+          "name": "INV_01~IDDA_21",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "IDDA_22",
+          "name": "INV_01~IDDA_22",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "IDDA_23",
+          "name": "INV_01~IDDA_23",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "IDDA_24",
+          "name": "INV_01~IDDA_24",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "IDDA_25",
+          "name": "INV_01~IDDA_25",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "IDDA_26",
+          "name": "INV_01~IDDA_26",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "IDDA_27",
+          "name": "INV_01~IDDA_27",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "IDDA_28",
+          "name": "INV_01~IDDA_28",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "VOUT_21",
+          "name": "INV_01~VOUT_21",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        },
+        {
+          "code": "VOUT_22",
+          "name": "INV_01~VOUT_22",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        },
+        {
+          "code": "VOUT_23",
+          "name": "INV_01~VOUT_23",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        },
+        {
+          "code": "VOUT_24",
+          "name": "INV_01~VOUT_24",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        },
+        {
+          "code": "VOUT_25",
+          "name": "INV_01~VOUT_25",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        },
+        {
+          "code": "VOUT_26",
+          "name": "INV_01~VOUT_26",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        },
+        {
+          "code": "VOUT_27",
+          "name": "INV_01~VOUT_27",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        },
+        {
+          "code": "VOUT_28",
+          "name": "INV_01~VOUT_28",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        },
+        {
+          "code": "IDDA_29",
+          "name": "INV_01~IDDA_29",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "IDDA_30",
+          "name": "INV_01~IDDA_30",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "IDDA_35",
+          "name": "INV_01~IDDA_35",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "IDDA_40",
+          "name": "INV_01~IDDA_40",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "IDDA_45",
+          "name": "INV_01~IDDA_45",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "IDDA_50",
+          "name": "INV_01~IDDA_50",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "IDDA_55",
+          "name": "INV_01~IDDA_55",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "IDDA_60",
+          "name": "INV_01~IDDA_60",
+          "source_key": "MEAS_VALUE02",
+          "enabled": true
+        },
+        {
+          "code": "VOUT_29",
+          "name": "INV_01~VOUT_29",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        },
+        {
+          "code": "VOUT_30",
+          "name": "INV_01~VOUT_30",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        },
+        {
+          "code": "VOUT_35",
+          "name": "INV_01~VOUT_35",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        },
+        {
+          "code": "VOUT_40",
+          "name": "INV_01~VOUT_40",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        },
+        {
+          "code": "VOUT_45",
+          "name": "INV_01~VOUT_45",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        },
+        {
+          "code": "VOUT_50",
+          "name": "INV_01~VOUT_50",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        },
+        {
+          "code": "VOUT_55",
+          "name": "INV_01~VOUT_55",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        },
+        {
+          "code": "VOUT_60",
+          "name": "INV_01~VOUT_60",
+          "source_key": "MEAS_VALUE04",
+          "enabled": true
+        }
+      ],
+      "resolved_values": {},
+      "param_owners": {}
+    }
+  ]
+}
