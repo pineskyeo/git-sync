@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>testplan 전체 설명 (v20)</title>
+<style>
+  :root{--ink:#1f2933;--sub:#5b6770;--line:#c9d2da;--bg:#f6f8fa;--tp:#e8f2ff;--tpb:#3b7dd8;--sy:#fff4dc;--syb:#d79a1e;--cx:#e9f7ee;--cxb:#3a9a5b;--warn:#fff1f0;--warnb:#d9534f;--gray:#eef1f4}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans CJK KR","Noto Sans KR","Malgun Gothic",sans-serif;line-height:1.5}
+  main{max-width:1180px;margin:0 auto;padding:28px 24px 60px}
+  h1{font-size:28px;margin:0 0 4px}
+  .lead{color:var(--sub);margin:0 0 22px}
+  section{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin:0 0 20px}
+  h2{font-size:21px;margin:0 0 12px;display:flex;align-items:center;gap:10px}
+  h2 .n{display:inline-flex;width:30px;height:30px;border-radius:50%;background:var(--ink);color:#fff;font-size:16px;align-items:center;justify-content:center}
+  h3{font-size:16px;margin:16px 0 8px}
+  p{margin:6px 0}
+  .small{font-size:13px;color:var(--sub)}
+  svg{display:block;max-width:100%;height:auto;font-family:inherit}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .card{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:#fbfcfd}
+  .card b.t{font-size:15px}
+  code{font-family:"DejaVu Sans Mono",Consolas,monospace;font-size:13px;background:var(--gray);padding:1px 5px;border-radius:4px}
+  table{border-collapse:collapse;width:100%;font-size:14px}
+  th,td{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
+  th{background:var(--gray)}
+  .ok{color:#1e7d3c;font-weight:700}
+  .pill{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;font-weight:700}
+  .p-need{background:#ffe3c2;color:#8a4b00}
+  .p-done{background:#d8f0df;color:#1e7d3c}
+  .note{background:#fffbea;border-left:4px solid #e0b400;padding:8px 12px;border-radius:6px;font-size:14px}
+  ul{margin:6px 0 6px 20px;padding:0}
+  li{margin:3px 0}
+</style>
+</head>
+<body>
+<main>
+  <h1>testplan 전체 설명 (v20)</h1>
+  <p class="lead">정훈님용 · 2026-12-15 KST 기준 · 그림 위주로 정리했습니다.</p>
+
+  <!-- 1 -->
+  <section>
+    <h2><span class="n">1</span>전체 흐름</h2>
+    <svg viewBox="0 0 1120 330" role="img" aria-label="전체 흐름">
+      <defs>
+        <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#445"/></marker>
+        <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8a4b00"/></marker>
+      </defs>
+      <!-- testplan -->
+      <rect x="10" y="40" width="250" height="200" rx="12" fill="#e8f2ff" stroke="#3b7dd8" stroke-width="2"/>
+      <text x="135" y="70" text-anchor="middle" font-size="19" font-weight="700">testplan (표)</text>
+      <rect x="35" y="86" width="200" height="30" rx="6" fill="#fff" stroke="#9bbbe6"/><text x="135" y="106" text-anchor="middle" font-size="14">① 모듈·DUT·스펙</text>
+      <rect x="35" y="122" width="200" height="30" rx="6" fill="#fff" stroke="#9bbbe6"/><text x="135" y="142" text-anchor="middle" font-size="14">② 기준정보</text>
+      <rect x="35" y="158" width="200" height="30" rx="6" fill="#fff" stroke="#9bbbe6"/><text x="135" y="178" text-anchor="middle" font-size="14">③ 최종 테스트플랜</text>
+      <text x="135" y="214" text-anchor="middle" font-size="13" fill="#5b6770">v20: bundle 파일로 저장</text>
+
+      <!-- drop folder -->
+      <rect x="330" y="40" width="250" height="200" rx="12" fill="#f3f3f3" stroke="#8a949e" stroke-width="2" stroke-dasharray="6 4"/>
+      <text x="455" y="70" text-anchor="middle" font-size="17" font-weight="700">파일을 두는 폴더</text>
+      <rect x="340" y="80" width="230" height="46" rx="6" fill="#fff" stroke="#8a949e"/>
+      <text x="455" y="95" text-anchor="middle" font-size="11.5">기본 파일</text>
+      <text x="455" y="109" text-anchor="middle" font-size="10" font-family="DejaVu Sans Mono, monospace">/srv/testplan/&lt;PRCSGROUP&gt;/</text>
+      <text x="455" y="121" text-anchor="middle" font-size="10" font-family="DejaVu Sans Mono, monospace">testplan_items.json</text>
+      <rect x="340" y="130" width="230" height="46" rx="6" fill="#fff" stroke="#8a949e"/>
+      <text x="455" y="145" text-anchor="middle" font-size="11.5">partid 전용 <tspan font-weight="700">(있으면 먼저 씀)</tspan></text>
+      <text x="455" y="159" text-anchor="middle" font-size="10" font-family="DejaVu Sans Mono, monospace">/srv/testplan/&lt;PRCSGROUP&gt;/</text>
+      <text x="455" y="171" text-anchor="middle" font-size="10" font-family="DejaVu Sans Mono, monospace">&lt;PARTID&gt;/testplan_items.json</text>
+      <text x="455" y="193" text-anchor="middle" font-size="13" fill="#8a4b00" font-weight="700">testplan은 여기 내려놓기만 함</text>
+      <text x="455" y="212" text-anchor="middle" font-size="13" fill="#8a4b00">(보내는 코드 없음, 아직 안 만듦)</text>
+      <text x="455" y="230" text-anchor="middle" font-size="11.5" fill="#5b6770">root와 파일 이름은 설정값</text>
+
+      <!-- synapse -->
+      <rect x="650" y="40" width="210" height="200" rx="12" fill="#fff4dc" stroke="#d79a1e" stroke-width="2"/>
+      <text x="755" y="70" text-anchor="middle" font-size="19" font-weight="700">synapse</text>
+      <text x="755" y="98" text-anchor="middle" font-size="13" fill="#5b6770">(파일을 보관하고 내주는 서버)</text>
+      <rect x="670" y="114" width="170" height="46" rx="6" fill="#fff" stroke="#d79a1e"/>
+      <text x="755" y="133" text-anchor="middle" font-size="13">폴더의 파일을 읽어</text>
+      <text x="755" y="151" text-anchor="middle" font-size="13">보관</text>
+      <rect x="670" y="170" width="170" height="52" rx="6" fill="#fff" stroke="#d79a1e"/>
+      <text x="755" y="190" text-anchor="middle" font-size="13" font-weight="700">기본값</text>
+      <text x="755" y="210" text-anchor="middle" font-size="13">enabled=false · required=false</text>
+
+      <!-- cortex -->
+      <rect x="920" y="40" width="190" height="200" rx="12" fill="#e9f7ee" stroke="#3a9a5b" stroke-width="2"/>
+      <text x="1015" y="70" text-anchor="middle" font-size="19" font-weight="700">cortex</text>
+      <text x="1015" y="98" text-anchor="middle" font-size="13" fill="#5b6770">(테스트 실행 파일을</text>
+      <text x="1015" y="116" text-anchor="middle" font-size="13" fill="#5b6770">만드는 쪽)</text>
+      <rect x="940" y="130" width="150" height="40" rx="6" fill="#fff" stroke="#3a9a5b"/>
+      <text x="1015" y="155" text-anchor="middle" font-size="14">items + type_catalog</text>
+      <rect x="940" y="184" width="150" height="40" rx="6" fill="#d8f0df" stroke="#3a9a5b"/>
+      <text x="1015" y="209" text-anchor="middle" font-size="15" font-weight="700">tplx 파일</text>
+      <line x1="1015" y1="170" x2="1015" y2="183" stroke="#445" stroke-width="2" marker-end="url(#ah)"/>
+
+      <!-- arrows -->
+      <line x1="260" y1="140" x2="328" y2="140" stroke="#8a4b00" stroke-width="2.5" stroke-dasharray="7 5" marker-end="url(#ah2)"/>
+      <text x="294" y="128" text-anchor="middle" font-size="12" fill="#8a4b00">저장</text>
+      <line x1="580" y1="140" x2="648" y2="140" stroke="#445" stroke-width="2.5" marker-end="url(#ah)"/>
+      <text x="614" y="128" text-anchor="middle" font-size="12">읽음</text>
+      <path d="M920,112 L862,112" stroke="#445" stroke-width="2.5" marker-end="url(#ah)"/>
+      <text x="891" y="102" text-anchor="middle" font-size="12">요청</text>
+      <path d="M862,170 L918,170" stroke="#445" stroke-width="2.5" marker-end="url(#ah)"/>
+      <text x="891" y="190" text-anchor="middle" font-size="12">파일 전달</text>
+
+      <!-- legend -->
+      <text x="10" y="280" font-size="13" fill="#5b6770">점선 화살표 = 아직 만들지 않은 부분(testplan이 폴더에 파일을 두는 코드)</text>
+      <text x="10" y="304" font-size="13" fill="#5b6770">enabled=false: 이 기능이 꺼져 있음(기존 동작 그대로). required=false: 파일이 없어도 오류로 멈추지 않음.</text>
+    </svg>
+    <p class="small">PRCSGROUP = 공정 그룹 이름, PARTID = 제품(부품) 이름. 둘 다 파일을 고르는 이름표입니다. 기본 파일은 <code>/srv/testplan/&lt;PRCSGROUP&gt;/testplan_items.json</code>, partid 전용 파일은 <code>/srv/testplan/&lt;PRCSGROUP&gt;/&lt;PARTID&gt;/testplan_items.json</code>입니다. partid 파일이 있으면 그 파일을 먼저 씁니다. root(/srv/testplan)와 파일 이름(testplan_items.json)은 설정값입니다.</p>
+  </section>
+
+  <!-- 2 -->
+  <section>
+    <h2><span class="n">2</span>표 3장 구성</h2>
+    <svg viewBox="0 0 1120 300" role="img" aria-label="표 3장 구성">
+      <defs><marker id="bh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#445"/></marker></defs>
+      <rect x="10" y="30" width="290" height="240" rx="12" fill="#e8f2ff" stroke="#3b7dd8" stroke-width="2"/>
+      <text x="155" y="60" text-anchor="middle" font-size="18" font-weight="700">① 모듈·DUT·스펙</text>
+      <text x="155" y="84" text-anchor="middle" font-size="13" fill="#5b6770">DUT마다 한 줄 (22줄)</text>
+      <text x="30" y="118" font-size="14">• DUT 이름, group, type</text>
+      <text x="30" y="142" font-size="14">• 핀 번호 배정</text>
+      <text x="30" y="166" font-size="14">• 스펙 값 (vdd=0.8 등)</text>
+      <text x="30" y="190" font-size="14">• polarity (N 또는 P)</text>
+      <text x="30" y="214" font-size="14">• 할 category 목록</text>
+      <text x="30" y="248" font-size="13" fill="#5b6770">DUT = 측정할 소자 하나</text>
+
+      <rect x="360" y="30" width="360" height="240" rx="12" fill="#fff4dc" stroke="#d79a1e" stroke-width="2"/>
+      <text x="540" y="60" text-anchor="middle" font-size="18" font-weight="700">② 기준정보 (규칙표)</text>
+      <rect x="380" y="76" width="320" height="52" rx="6" fill="#fff" stroke="#d79a1e"/>
+      <text x="392" y="97" font-size="14" font-weight="700">A. Type (19개)</text>
+      <text x="392" y="118" font-size="13">핀 이름 순서, 하위 종류, category 목록</text>
+      <rect x="380" y="136" width="320" height="52" rx="6" fill="#fff" stroke="#d79a1e"/>
+      <text x="392" y="157" font-size="14" font-weight="700">B. Category (31개)</text>
+      <text x="392" y="178" font-size="13">측정 항목 하나 = 규칙 한 줄 (쓸 알고리즘 등)</text>
+      <rect x="380" y="196" width="320" height="52" rx="6" fill="#fff" stroke="#d79a1e"/>
+      <text x="392" y="217" font-size="14" font-weight="700">C. Algorithm (19줄)</text>
+      <text x="392" y="238" font-size="13">SDK 알고리즘마다 한 줄 (핀 키, 파라미터 종류)</text>
+
+      <rect x="780" y="30" width="330" height="240" rx="12" fill="#e9f7ee" stroke="#3a9a5b" stroke-width="2"/>
+      <text x="945" y="60" text-anchor="middle" font-size="18" font-weight="700">③ 최종 테스트플랜</text>
+      <text x="945" y="84" text-anchor="middle" font-size="13" fill="#5b6770">DUT × category 한 줄 (42줄)</text>
+      <text x="800" y="118" font-size="14">• 쓸 알고리즘</text>
+      <text x="800" y="142" font-size="14">• 핀 번호</text>
+      <text x="800" y="166" font-size="14">• 인자(설정값)</text>
+      <text x="800" y="190" font-size="14">• 출력 이름</text>
+      <text x="800" y="214" font-size="14">• 상태 (OK / 확인 필요)</text>
+      <text x="800" y="248" font-size="13" fill="#5b6770">①과 ②를 합쳐 자동으로 만들어짐</text>
+
+      <line x1="300" y1="150" x2="358" y2="150" stroke="#445" stroke-width="2.5" marker-end="url(#bh)"/>
+      <line x1="720" y1="150" x2="778" y2="150" stroke="#445" stroke-width="2.5" marker-end="url(#bh)"/>
+      <path d="M155,270 C155,292 945,292 945,272" fill="none" stroke="#445" stroke-width="2.5" marker-end="url(#bh)"/>
+    </svg>
+
+    <div class="grid2" style="margin-top:14px">
+      <div class="card">
+        <b class="t">극성(polarity)으로 부호 정하기</b>
+        <svg viewBox="0 0 520 190" role="img" aria-label="극성 부호" style="margin-top:8px">
+          <defs><marker id="ch" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#445"/></marker></defs>
+          <rect x="10" y="60" width="150" height="64" rx="8" fill="#fff" stroke="#8a949e"/>
+          <text x="85" y="86" text-anchor="middle" font-size="14">② 규칙에 적힌 값</text>
+          <text x="85" y="108" text-anchor="middle" font-size="15" font-weight="700">vdd <tspan fill="#c0392b">±</tspan></text>
+          <rect x="200" y="10" width="140" height="56" rx="8" fill="#e8f2ff" stroke="#3b7dd8"/>
+          <text x="270" y="33" text-anchor="middle" font-size="14" font-weight="700">polarity = N</text>
+          <text x="270" y="55" text-anchor="middle" font-size="14">부호 +1 (그대로)</text>
+          <rect x="200" y="120" width="140" height="56" rx="8" fill="#ffe9f0" stroke="#c0567a"/>
+          <text x="270" y="143" text-anchor="middle" font-size="14" font-weight="700">polarity = P</text>
+          <text x="270" y="165" text-anchor="middle" font-size="14">부호 -1 (뒤집음)</text>
+          <rect x="380" y="10" width="130" height="56" rx="8" fill="#e9f7ee" stroke="#3a9a5b"/>
+          <text x="445" y="33" text-anchor="middle" font-size="13">NFET IOFF</text>
+          <text x="445" y="55" text-anchor="middle" font-size="14" font-weight="700">0.8</text>
+          <rect x="380" y="120" width="130" height="56" rx="8" fill="#e9f7ee" stroke="#3a9a5b"/>
+          <text x="445" y="143" text-anchor="middle" font-size="13">PFET IOFF</text>
+          <text x="445" y="165" text-anchor="middle" font-size="14" font-weight="700">-0.8</text>
+          <path d="M160,80 L198,40" stroke="#445" stroke-width="2" marker-end="url(#ch)"/>
+          <path d="M160,104 L198,146" stroke="#445" stroke-width="2" marker-end="url(#ch)"/>
+          <line x1="340" y1="38" x2="378" y2="38" stroke="#445" stroke-width="2" marker-end="url(#ch)"/>
+          <line x1="340" y1="148" x2="378" y2="148" stroke="#445" stroke-width="2" marker-end="url(#ch)"/>
+        </svg>
+        <p class="small">± 표시가 붙은 파라미터만 극성에 따라 부호가 바뀝니다. 예: ①의 PFET_01은 polarity=P, sign=-1.</p>
+      </div>
+      <div class="card">
+        <b class="t">컨디션을 없앤 이유</b>
+        <ul>
+          <li>정훈님 지시(12-15 10:25 KST): 기준정보의 "알고리즘 / 컨디션"에서 컨디션은 쓰지 않으니 지우고 알고리즘만 두기.</li>
+          <li>C는 SDK 알고리즘 하나에 한 줄(19줄)로 정리했습니다.</li>
+          <li>category마다 다른 값은 ② B(Category) 줄에 남겨 두었습니다.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 -->
+  <section>
+    <h2><span class="n">3</span>v20 파일별 역할</h2>
+    <svg viewBox="0 0 1120 330" role="img" aria-label="v20 파일">
+      <defs><marker id="dh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#445"/></marker></defs>
+      <rect x="10" y="30" width="330" height="280" rx="12" fill="#e8f2ff" stroke="#3b7dd8" stroke-width="2"/>
+      <text x="175" y="60" text-anchor="middle" font-size="17" font-weight="700">testplan_v20_final.html</text>
+      <text x="175" y="82" text-anchor="middle" font-size="13" fill="#5b6770">브라우저로 여는 편집 화면 (201,543 B)</text>
+      <rect x="35" y="100" width="280" height="36" rx="6" fill="#3b7dd8"/><text x="175" y="123" text-anchor="middle" font-size="14" fill="#fff" font-weight="700">엑셀로 저장</text>
+      <rect x="35" y="146" width="280" height="36" rx="6" fill="#fff" stroke="#3b7dd8"/><text x="175" y="169" text-anchor="middle" font-size="14">testplan_items.json으로 저장 (42항목, 예전 형식)</text>
+      <rect x="35" y="192" width="280" height="36" rx="6" fill="#3b7dd8"/><text x="175" y="215" text-anchor="middle" font-size="14" fill="#fff" font-weight="700">testplan_items_bundle.json으로 저장 (새 버튼)</text>
+      <text x="175" y="262" text-anchor="middle" font-size="13">표 ①②③ 편집</text>
+      <text x="175" y="284" text-anchor="middle" font-size="13" fill="#5b6770">표 내용은 v19와 같음</text>
+
+      <rect x="430" y="30" width="250" height="110" rx="12" fill="#e9f7ee" stroke="#3a9a5b" stroke-width="2"/>
+      <text x="555" y="60" text-anchor="middle" font-size="16" font-weight="700">testplan_v20_final.xlsx</text>
+      <text x="555" y="84" text-anchor="middle" font-size="13">엑셀 파일 (140,279 B)</text>
+      <text x="555" y="106" text-anchor="middle" font-size="13">시트 3장: ① ② ③</text>
+      <text x="555" y="128" text-anchor="middle" font-size="13" fill="#5b6770">사람이 보고 검토하는 용도</text>
+
+      <rect x="760" y="30" width="350" height="280" rx="12" fill="#fff4dc" stroke="#d79a1e" stroke-width="2"/>
+      <text x="935" y="60" text-anchor="middle" font-size="16" font-weight="700">testplan_v20_bundle.json</text>
+      <text x="935" y="82" text-anchor="middle" font-size="13" fill="#5b6770">synapse에 넘길 묶음 파일 (85,917 B)</text>
+      <rect x="780" y="96" width="310" height="26" rx="5" fill="#fff" stroke="#d79a1e"/>
+      <text x="935" y="114" text-anchor="middle" font-size="13" font-family="DejaVu Sans Mono, monospace">schema: testplan_items_bundle/1</text>
+      <rect x="780" y="130" width="310" height="66" rx="5" fill="#fff" stroke="#d79a1e"/>
+      <text x="935" y="152" text-anchor="middle" font-size="14" font-weight="700">testplan_items</text>
+      <text x="935" y="174" text-anchor="middle" font-size="13">테스트 항목 목록 · 39항목</text>
+      <rect x="780" y="204" width="310" height="66" rx="5" fill="#fff" stroke="#d79a1e"/>
+      <text x="935" y="226" text-anchor="middle" font-size="14" font-weight="700">type_catalog</text>
+      <text x="935" y="248" text-anchor="middle" font-size="13">type별 핀·파라미터·출력 규칙</text>
+      <text x="935" y="266" text-anchor="middle" font-size="13">16 types · 24 measurements</text>
+      <text x="935" y="296" text-anchor="middle" font-size="12" fill="#5b6770">measurement = type 안의 측정 항목 하나</text>
+
+      <line x1="340" y1="118" x2="428" y2="90" stroke="#445" stroke-width="2.5" marker-end="url(#dh)"/>
+      <line x1="340" y1="210" x2="758" y2="170" stroke="#445" stroke-width="2.5" marker-end="url(#dh)"/>
+    </svg>
+    <div class="note" style="margin-top:12px">
+      <b>핀이 미정인 3항목</b>: Q_01 VBE, BD_01 BV, INV_01 HOLD.
+      <svg viewBox="0 0 1080 110" role="img" aria-label="핀 미정 3항목" style="margin-top:6px">
+        <defs><marker id="eh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#445"/></marker></defs>
+        <rect x="10" y="20" width="250" height="70" rx="8" fill="#e8f2ff" stroke="#3b7dd8"/>
+        <text x="135" y="48" text-anchor="middle" font-size="14" font-weight="700">표 ③: 42줄</text>
+        <text x="135" y="72" text-anchor="middle" font-size="13">3항목도 "확인 필요"로 남음</text>
+        <rect x="420" y="20" width="280" height="70" rx="8" fill="#fff4dc" stroke="#d79a1e"/>
+        <text x="560" y="48" text-anchor="middle" font-size="14" font-weight="700">bundle (drop 파일): 39항목</text>
+        <text x="560" y="72" text-anchor="middle" font-size="13">핀 미정 3항목은 빠짐</text>
+        <rect x="800" y="20" width="270" height="70" rx="8" fill="#f3f3f3" stroke="#8a949e"/>
+        <text x="935" y="48" text-anchor="middle" font-size="14" font-weight="700">예전 형식 items.json: 42항목</text>
+        <text x="935" y="72" text-anchor="middle" font-size="13">3항목 포함 (v19와 같은 파일)</text>
+        <line x1="260" y1="55" x2="418" y2="55" stroke="#445" stroke-width="2.5" marker-end="url(#eh)"/>
+        <text x="339" y="46" text-anchor="middle" font-size="12">3항목 제외</text>
+      </svg>
+      <span class="small">이유: 핀이 빈 항목이 하나라도 있으면 cortex 변환이 전부 실패하기 때문입니다.</span>
+    </div>
+  </section>
+
+  <!-- 4 -->
+  <section>
+    <h2><span class="n">4</span>synapse · cortex 변경</h2>
+    <p class="note"><b>v20 파일 안에는 cortex·synapse 코드가 없습니다.</b> v20은 넘길 파일(bundle)만 만듭니다. 받는 쪽 변경은 Dev가 따로 만들었습니다.</p>
+    <div class="grid2" style="margin-top:12px">
+      <div class="card" style="border-color:#d79a1e">
+        <b class="t">synapse</b> · 브랜치 <code>ref/testplan-items-intake</code> · <code>0f2189328b2a</code>
+        <ul>
+          <li>정해진 폴더에서 testplan 파일을 받아 보관</li>
+          <li>cortex가 요청하면 보관한 파일을 내줌</li>
+          <li>PARTID 전용 파일이 있으면 그것을 우선 사용</li>
+          <li>기능 기본값은 꺼짐 (enabled=false, required=false)</li>
+        </ul>
+      </div>
+      <div class="card" style="border-color:#3a9a5b">
+        <b class="t">cortex</b> · 브랜치 <code>ref/testplan-items-tplx</code> · <code>90087299230c</code>
+        <ul>
+          <li>items와 type_catalog를 함께 받아 읽음</li>
+          <li>항목마다 핀·파라미터·출력을 규칙에 맞춰 채움</li>
+          <li>tplx(테스트 실행 파일) 생성</li>
+        </ul>
+      </div>
+    </div>
+    <p class="small">두 브랜치 모두 Mac mini에 있는 로컬 브랜치이고, 실제 repo에는 올리지 않았습니다. 바뀐 파일 목록은 확인하지 않아 기능 단위로만 적었습니다.</p>
+  </section>
+
+  <!-- 5 -->
+  <section>
+    <h2><span class="n">5</span>검증 결과 <span class="small" style="font-weight:400">12-15 13:11 KST · Dev</span></h2>
+    <table>
+      <tr><th style="width:24%">확인한 것</th><th style="width:40%">결과</th><th>쉬운 뜻</th></tr>
+      <tr><td>synapse 자동 테스트 (go test)</td><td class="ok">rc 0 (정상 종료)</td><td>synapse 코드가 기존 테스트를 통과</td></tr>
+      <tr><td>synapse 파일 올리기 (POST)</td><td class="ok">201 (저장됨)</td><td>파일을 받아 보관함</td></tr>
+      <tr><td>synapse 파일 받기 (GET)</td><td class="ok">sha 일치</td><td>올린 파일과 받은 파일이 똑같음 (sha = 파일 지문)</td></tr>
+      <tr><td>cortex tplx 생성</td><td class="ok">39/39 · rc 0 · tplx 출력 143개</td><td>39항목 모두 변환됨</td></tr>
+      <tr><td>golden 검증 (verify-v2)</td><td class="ok">PASS</td><td>기준 예시(golden)와 비교하는 검사 통과</td></tr>
+      <tr><td>비용</td><td>$0</td><td></td></tr>
+    </table>
+  </section>
+
+  <!-- 6 -->
+  <section>
+    <h2><span class="n">6</span>남은 일 · 열린 질문</h2>
+    <div class="grid2">
+      <div>
+        <h3>남은 일 (모두 정훈님 승인 필요)</h3>
+        <table>
+          <tr><td>1</td><td>testplan이 폴더에 파일을 두는(drop) 코드 만들기</td><td><span class="pill p-need">승인 필요</span></td></tr>
+          <tr><td>2</td><td>운영에서 기능 켜기 (enabled)</td><td><span class="pill p-need">승인 필요</span></td></tr>
+          <tr><td>3</td><td>실제 repo에 push(올리기)</td><td><span class="pill p-need">승인 필요</span></td></tr>
+        </table>
+      </div>
+      <div>
+        <h3>열린 질문</h3>
+        <table>
+          <tr><td>1</td><td>ID_COMP 값을 0.001로 둘지 0.002로 둘지</td></tr>
+          <tr><td>2</td><td>STAIRVBD에 GUARD 핀이 필요한지 (지금은 핀 2개, type 핀 이름은 3개)</td></tr>
+          <tr><td>3</td><td>값이 비어 있는 선택 스펙(예: <code>i_force=</code>)을 ① 칸에서 뺄지</td></tr>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7 -->
+  <section>
+    <h2><span class="n">7</span>알려진 데이터 차이 (golden 대비)</h2>
+    <p class="small">golden = 예전에 기준으로 만든 예시 파일. 아래는 v20 표와 golden이 다른 점입니다.</p>
+    <table>
+      <tr><th style="width:6%">#</th><th style="width:40%">차이</th><th>설명</th></tr>
+      <tr><td>1</td><td>ION에 연결된 type 없음</td><td>② B에 ION category는 있지만, 어느 type의 category 목록에도 들어 있지 않아 ③에 나오지 않음</td></tr>
+      <tr><td>2</td><td>VR_01의 VRAMP_I0 출력 이름 중복</td><td>③의 VR_01 STAIRVBD와 SILCVBD가 둘 다 <code>VR_01~VRAMP_I0</code> 출력 이름을 씀</td></tr>
+      <tr><td>3</td><td>IOFF_NEG 없음</td><td>golden에는 NFET_01 NOM에 IOFF_NEG 항목이 있으나 v20에는 없음</td></tr>
+      <tr><td>4</td><td>저항 이름 차이</td><td>golden은 RES_2W / RES_4W, v20은 RES_2T / RES_4T</td></tr>
+      <tr><td>5</td><td>NFET_IO_01 IO 항목 없음</td><td>golden에는 NFET_IO_01(FET, subtype IO) 항목이 있으나 v20 ①에는 이 DUT가 없음</td></tr>
+    </table>
+  </section>
+</main>
+</body>
+</html>

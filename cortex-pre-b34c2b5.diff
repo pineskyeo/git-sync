@@ -1,0 +1,2365 @@
+diff --git a/plugins/cortex-production/Makefile b/plugins/cortex-production/Makefile
+index 1830c402..607463e7 100644
+--- a/plugins/cortex-production/Makefile
++++ b/plugins/cortex-production/Makefile
+@@ -93,6 +93,7 @@ SRCS = src/prod_plugin.c \
+        src/profile_artifact.c \
+        src/profile_pinassign.c \
+        src/p9000_artifact.c \
++       src/p9000_testplan_items.c \
+        src/p9000_tplx_writer.c \
+        src/p9000_limx_writer.c \
+        src/p9000_ttt_adapter.c \
+diff --git a/plugins/cortex-production/include/cortex_production/p9000_testplan_items.h b/plugins/cortex-production/include/cortex_production/p9000_testplan_items.h
+new file mode 100644
+index 00000000..fd7b6960
+--- /dev/null
++++ b/plugins/cortex-production/include/cortex_production/p9000_testplan_items.h
+@@ -0,0 +1,58 @@
++#ifndef CORTEX_PRODUCTION_P9000_TESTPLAN_ITEMS_H
++#define CORTEX_PRODUCTION_P9000_TESTPLAN_ITEMS_H
++
++#include <stddef.h>
++
++#include "cortex/port/json.h"
++#include "cortex/port/status.h"
++#include "cortex_production/prod_p9000.h"
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++typedef status_t (*prod_p9000_testplan_items_get_fn)(const char *url,
++                                                      int timeout_ms,
++                                                      string_t **out_body,
++                                                      void *udata);
++
++typedef struct {
++    const char *run_id, *lot_id, *partid, *profile_id;
++    int wafer_slot;
++    const char *variant_id;          /* default "v001" */
++    const char *execution_group_id;  /* default "eg001" */
++    const char *mask_signature;      /* default "mask001" */
++    const char *flatzone;            /* default "bottom" */
++    const char *testplan_name;
++} prod_p9000_testplan_items_opts_t;
++
++status_t prod_p9000_testplan_items_fetch(const char *synapse_url,
++                                         const char *ref_json,
++                                         prod_p9000_testplan_items_get_fn get_fn,
++                                         void *udata,
++                                         char **out_raw,
++                                         size_t *out_len,
++                                         char *detail,
++                                         size_t detail_sz);
++
++status_t prod_p9000_testplan_items_to_build_input(
++    const char *raw,
++    size_t len,
++    const prod_p9000_testplan_items_opts_t *opts,
++    json_doc_t **out,
++    char *detail,
++    size_t detail_sz);
++
++status_t prod_p9000_testplan_items_write_tplx(
++    const prod_p9000_artifact_paths_t *paths,
++    const char *raw,
++    size_t len,
++    const prod_p9000_testplan_items_opts_t *opts,
++    char *detail,
++    size_t detail_sz);
++
++#ifdef __cplusplus
++}
++#endif
++
++#endif /* CORTEX_PRODUCTION_P9000_TESTPLAN_ITEMS_H */
+diff --git a/plugins/cortex-production/src/p9000_testplan_items.c b/plugins/cortex-production/src/p9000_testplan_items.c
+new file mode 100644
+index 00000000..7c63ba57
+--- /dev/null
++++ b/plugins/cortex-production/src/p9000_testplan_items.c
+@@ -0,0 +1,1740 @@
++#include "cortex_production/p9000_testplan_items.h"
++
++#include <ctype.h>
++#include <math.h>
++#include <stdarg.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#include "cortex/port/http_client.h"
++#include "cortex/port/string.h"
++
++#define P9000_TESTPLAN_ITEMS_FETCH_TIMEOUT_MS 10000
++#define P9000_TESTPLAN_ITEMS_JSON_MAX_DEPTH 128U
++
++static void p9k_detail_clear(char *detail, size_t detail_sz) {
++    if (detail && detail_sz > 0U) detail[0] = '\0';
++}
++
++static status_t p9k_error(char *detail, size_t detail_sz, status_t status,
++                          const char *fmt, ...) {
++    if (detail && detail_sz > 0U) {
++        va_list ap;
++        va_start(ap, fmt);
++        vsnprintf(detail, detail_sz, fmt, ap);
++        va_end(ap);
++    }
++    return status;
++}
++
++/* ── Small allocation helpers used by the JSON parser and serializer ── */
++
++typedef struct {
++    char *data;
++    size_t len;
++    size_t cap;
++} p9k_buf_t;
++
++static void p9k_buf_free(p9k_buf_t *buf) {
++    if (!buf) return;
++    free(buf->data);
++    buf->data = NULL;
++    buf->len = 0;
++    buf->cap = 0;
++}
++
++static status_t p9k_buf_reserve(p9k_buf_t *buf, size_t extra) {
++    size_t needed;
++    size_t cap;
++    char *next;
++
++    if (extra > SIZE_MAX - buf->len - 1U) return ERR_NOMEM;
++    needed = buf->len + extra + 1U;
++    if (needed <= buf->cap) return OK;
++    cap = buf->cap ? buf->cap : 128U;
++    while (cap < needed) {
++        if (cap > SIZE_MAX / 2U) {
++            cap = needed;
++            break;
++        }
++        cap *= 2U;
++    }
++    next = (char *)realloc(buf->data, cap);
++    if (!next) return ERR_NOMEM;
++    buf->data = next;
++    buf->cap = cap;
++    return OK;
++}
++
++static status_t p9k_buf_append_mem(p9k_buf_t *buf, const char *data,
++                                   size_t len) {
++    status_t st = p9k_buf_reserve(buf, len);
++    if (st != OK) return st;
++    if (len > 0U) memcpy(buf->data + buf->len, data, len);
++    buf->len += len;
++    buf->data[buf->len] = '\0';
++    return OK;
++}
++
++static status_t p9k_buf_append_cstr(p9k_buf_t *buf, const char *text) {
++    return p9k_buf_append_mem(buf, text, strlen(text));
++}
++
++static status_t p9k_buf_append_char(p9k_buf_t *buf, char ch) {
++    return p9k_buf_append_mem(buf, &ch, 1U);
++}
++
++static status_t p9k_buf_append_fmt(p9k_buf_t *buf, const char *fmt, ...) {
++    va_list ap;
++    va_list copy;
++    int count;
++    status_t st;
++
++    va_start(ap, fmt);
++    va_copy(copy, ap);
++    count = vsnprintf(NULL, 0, fmt, copy);
++    va_end(copy);
++    if (count < 0) {
++        va_end(ap);
++        return ERR_INVAL;
++    }
++    st = p9k_buf_reserve(buf, (size_t)count);
++    if (st == OK) {
++        (void)vsnprintf(buf->data + buf->len, buf->cap - buf->len, fmt, ap);
++        buf->len += (size_t)count;
++    }
++    va_end(ap);
++    return st;
++}
++
++static status_t p9k_buf_append_json_string(p9k_buf_t *buf, const char *text) {
++    static const char hex[] = "0123456789abcdef";
++    const unsigned char *p = (const unsigned char *)text;
++    status_t st;
++
++    st = p9k_buf_append_char(buf, '"');
++    if (st != OK) return st;
++    while (*p) {
++        unsigned char ch = *p++;
++        char escape[6];
++        switch (ch) {
++            case '"': st = p9k_buf_append_cstr(buf, "\\\""); break;
++            case '\\': st = p9k_buf_append_cstr(buf, "\\\\"); break;
++            case '\b': st = p9k_buf_append_cstr(buf, "\\b"); break;
++            case '\f': st = p9k_buf_append_cstr(buf, "\\f"); break;
++            case '\n': st = p9k_buf_append_cstr(buf, "\\n"); break;
++            case '\r': st = p9k_buf_append_cstr(buf, "\\r"); break;
++            case '\t': st = p9k_buf_append_cstr(buf, "\\t"); break;
++            default:
++                if (ch < 0x20U) {
++                    escape[0] = '\\';
++                    escape[1] = 'u';
++                    escape[2] = '0';
++                    escape[3] = '0';
++                    escape[4] = hex[(ch >> 4) & 0x0fU];
++                    escape[5] = hex[ch & 0x0fU];
++                    st = p9k_buf_append_mem(buf, escape, sizeof(escape));
++                } else {
++                    st = p9k_buf_append_char(buf, (char)ch);
++                }
++                break;
++        }
++        if (st != OK) return st;
++    }
++    return p9k_buf_append_char(buf, '"');
++}
++
++/* ── Minimal ordered JSON DOM ──────────────────────────────────────────
++ * The public cortex JSON API exposes path lookup but not object iteration.
++ * This parser retains resolved_values order and also permits catalog keys
++ * containing path delimiters. All storage is owned by the returned tree. */
++
++typedef enum {
++    P9K_JSON_NULL = 0,
++    P9K_JSON_BOOL,
++    P9K_JSON_NUMBER,
++    P9K_JSON_STRING,
++    P9K_JSON_ARRAY,
++    P9K_JSON_OBJECT
++} p9k_json_type_t;
++
++typedef struct p9k_json_value_t p9k_json_value_t;
++
++typedef struct {
++    char *key;
++    p9k_json_value_t *value;
++} p9k_json_pair_t;
++
++struct p9k_json_value_t {
++    p9k_json_type_t type;
++    union {
++        int boolean;
++        double number;
++        char *string;
++        struct {
++            p9k_json_value_t **values;
++            size_t count;
++        } array;
++        struct {
++            p9k_json_pair_t *pairs;
++            size_t count;
++        } object;
++    } u;
++};
++
++typedef struct {
++    const char *cursor;
++    const char *end;
++} p9k_json_parser_t;
++
++static void p9k_json_free(p9k_json_value_t *value);
++
++static p9k_json_value_t *p9k_json_new(p9k_json_type_t type) {
++    p9k_json_value_t *value = (p9k_json_value_t *)calloc(1U, sizeof(*value));
++    if (value) value->type = type;
++    return value;
++}
++
++static void p9k_json_skip_ws(p9k_json_parser_t *parser) {
++    while (parser->cursor < parser->end) {
++        char ch = *parser->cursor;
++        if (ch != ' ' && ch != '\t' && ch != '\r' && ch != '\n') break;
++        parser->cursor++;
++    }
++}
++
++static int p9k_hex_value(char ch) {
++    if (ch >= '0' && ch <= '9') return ch - '0';
++    if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
++    if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
++    return -1;
++}
++
++static status_t p9k_json_parse_u4(p9k_json_parser_t *parser,
++                                  uint32_t *out) {
++    uint32_t value = 0;
++    size_t i;
++    if ((size_t)(parser->end - parser->cursor) < 4U) return ERR_INVAL;
++    for (i = 0; i < 4U; i++) {
++        int digit = p9k_hex_value(parser->cursor[i]);
++        if (digit < 0) return ERR_INVAL;
++        value = (value << 4) | (uint32_t)digit;
++    }
++    parser->cursor += 4;
++    *out = value;
++    return OK;
++}
++
++static status_t p9k_buf_append_utf8(p9k_buf_t *buf, uint32_t cp) {
++    char bytes[4];
++    size_t count;
++    if (cp == 0U || cp > 0x10ffffU || (cp >= 0xd800U && cp <= 0xdfffU))
++        return ERR_INVAL;
++    if (cp <= 0x7fU) {
++        bytes[0] = (char)cp;
++        count = 1U;
++    } else if (cp <= 0x7ffU) {
++        bytes[0] = (char)(0xc0U | (cp >> 6));
++        bytes[1] = (char)(0x80U | (cp & 0x3fU));
++        count = 2U;
++    } else if (cp <= 0xffffU) {
++        bytes[0] = (char)(0xe0U | (cp >> 12));
++        bytes[1] = (char)(0x80U | ((cp >> 6) & 0x3fU));
++        bytes[2] = (char)(0x80U | (cp & 0x3fU));
++        count = 3U;
++    } else {
++        bytes[0] = (char)(0xf0U | (cp >> 18));
++        bytes[1] = (char)(0x80U | ((cp >> 12) & 0x3fU));
++        bytes[2] = (char)(0x80U | ((cp >> 6) & 0x3fU));
++        bytes[3] = (char)(0x80U | (cp & 0x3fU));
++        count = 4U;
++    }
++    return p9k_buf_append_mem(buf, bytes, count);
++}
++
++static status_t p9k_json_parse_string_raw(p9k_json_parser_t *parser,
++                                          char **out) {
++    p9k_buf_t buf = {0};
++    status_t st = OK;
++
++    *out = NULL;
++    if (parser->cursor >= parser->end || *parser->cursor != '"')
++        return ERR_INVAL;
++    parser->cursor++;
++    while (parser->cursor < parser->end) {
++        unsigned char ch = (unsigned char)*parser->cursor++;
++        if (ch == '"') {
++            st = p9k_buf_append_char(&buf, '\0');
++            if (st == OK) {
++                *out = buf.data;
++                buf.data = NULL;
++            }
++            p9k_buf_free(&buf);
++            return st;
++        }
++        if (ch < 0x20U) {
++            p9k_buf_free(&buf);
++            return ERR_INVAL;
++        }
++        if (ch != '\\') {
++            st = p9k_buf_append_char(&buf, (char)ch);
++        } else {
++            char escaped;
++            if (parser->cursor >= parser->end) {
++                p9k_buf_free(&buf);
++                return ERR_INVAL;
++            }
++            escaped = *parser->cursor++;
++            switch (escaped) {
++                case '"': st = p9k_buf_append_char(&buf, '"'); break;
++                case '\\': st = p9k_buf_append_char(&buf, '\\'); break;
++                case '/': st = p9k_buf_append_char(&buf, '/'); break;
++                case 'b': st = p9k_buf_append_char(&buf, '\b'); break;
++                case 'f': st = p9k_buf_append_char(&buf, '\f'); break;
++                case 'n': st = p9k_buf_append_char(&buf, '\n'); break;
++                case 'r': st = p9k_buf_append_char(&buf, '\r'); break;
++                case 't': st = p9k_buf_append_char(&buf, '\t'); break;
++                case 'u': {
++                    uint32_t cp;
++                    st = p9k_json_parse_u4(parser, &cp);
++                    if (st == OK && cp >= 0xd800U && cp <= 0xdbffU) {
++                        uint32_t low;
++                        if ((size_t)(parser->end - parser->cursor) < 6U ||
++                            parser->cursor[0] != '\\' ||
++                            parser->cursor[1] != 'u') {
++                            st = ERR_INVAL;
++                            break;
++                        }
++                        parser->cursor += 2;
++                        st = p9k_json_parse_u4(parser, &low);
++                        if (st == OK) {
++                            if (low < 0xdc00U || low > 0xdfffU) {
++                                st = ERR_INVAL;
++                            } else {
++                                cp = 0x10000U + ((cp - 0xd800U) << 10) +
++                                     (low - 0xdc00U);
++                            }
++                        }
++                    } else if (st == OK && cp >= 0xdc00U && cp <= 0xdfffU) {
++                        st = ERR_INVAL;
++                    }
++                    if (st == OK) st = p9k_buf_append_utf8(&buf, cp);
++                    break;
++                }
++                default: st = ERR_INVAL; break;
++            }
++        }
++        if (st != OK) {
++            p9k_buf_free(&buf);
++            return st;
++        }
++    }
++    p9k_buf_free(&buf);
++    return ERR_INVAL;
++}
++
++static status_t p9k_json_parse_value(p9k_json_parser_t *parser,
++                                     unsigned depth,
++                                     p9k_json_value_t **out);
++
++static status_t p9k_json_parse_number(p9k_json_parser_t *parser,
++                                      p9k_json_value_t **out) {
++    const char *start = parser->cursor;
++    p9k_buf_t token = {0};
++    p9k_json_value_t *value = NULL;
++    status_t st;
++
++    if (parser->cursor < parser->end && *parser->cursor == '-')
++        parser->cursor++;
++    if (parser->cursor >= parser->end) return ERR_INVAL;
++    if (*parser->cursor == '0') {
++        parser->cursor++;
++        if (parser->cursor < parser->end &&
++            isdigit((unsigned char)*parser->cursor))
++            return ERR_INVAL;
++    } else if (*parser->cursor >= '1' && *parser->cursor <= '9') {
++        do {
++            parser->cursor++;
++        } while (parser->cursor < parser->end &&
++                 isdigit((unsigned char)*parser->cursor));
++    } else {
++        return ERR_INVAL;
++    }
++    if (parser->cursor < parser->end && *parser->cursor == '.') {
++        parser->cursor++;
++        if (parser->cursor >= parser->end ||
++            !isdigit((unsigned char)*parser->cursor))
++            return ERR_INVAL;
++        while (parser->cursor < parser->end &&
++               isdigit((unsigned char)*parser->cursor))
++            parser->cursor++;
++    }
++    if (parser->cursor < parser->end &&
++        (*parser->cursor == 'e' || *parser->cursor == 'E')) {
++        parser->cursor++;
++        if (parser->cursor < parser->end &&
++            (*parser->cursor == '+' || *parser->cursor == '-'))
++            parser->cursor++;
++        if (parser->cursor >= parser->end ||
++            !isdigit((unsigned char)*parser->cursor))
++            return ERR_INVAL;
++        while (parser->cursor < parser->end &&
++               isdigit((unsigned char)*parser->cursor))
++            parser->cursor++;
++    }
++
++    st = p9k_buf_append_mem(&token, start, (size_t)(parser->cursor - start));
++    if (st != OK) return st;
++    value = p9k_json_new(P9K_JSON_NUMBER);
++    if (!value) {
++        p9k_buf_free(&token);
++        return ERR_NOMEM;
++    }
++    value->u.number = strtod(token.data, NULL);
++    p9k_buf_free(&token);
++    *out = value;
++    return OK;
++}
++
++static status_t p9k_json_parse_array(p9k_json_parser_t *parser,
++                                     unsigned depth,
++                                     p9k_json_value_t **out) {
++    p9k_json_value_t *array = p9k_json_new(P9K_JSON_ARRAY);
++    status_t st = OK;
++    if (!array) return ERR_NOMEM;
++    parser->cursor++;
++    p9k_json_skip_ws(parser);
++    if (parser->cursor < parser->end && *parser->cursor == ']') {
++        parser->cursor++;
++        *out = array;
++        return OK;
++    }
++    while (parser->cursor < parser->end) {
++        p9k_json_value_t *element = NULL;
++        p9k_json_value_t **next;
++        st = p9k_json_parse_value(parser, depth + 1U, &element);
++        if (st != OK) break;
++        if (array->u.array.count == SIZE_MAX / sizeof(*next)) {
++            p9k_json_free(element);
++            st = ERR_NOMEM;
++            break;
++        }
++        next = (p9k_json_value_t **)realloc(
++            array->u.array.values,
++            (array->u.array.count + 1U) * sizeof(*next));
++        if (!next) {
++            p9k_json_free(element);
++            st = ERR_NOMEM;
++            break;
++        }
++        array->u.array.values = next;
++        array->u.array.values[array->u.array.count++] = element;
++        p9k_json_skip_ws(parser);
++        if (parser->cursor < parser->end && *parser->cursor == ',') {
++            parser->cursor++;
++            p9k_json_skip_ws(parser);
++            continue;
++        }
++        if (parser->cursor < parser->end && *parser->cursor == ']') {
++            parser->cursor++;
++            *out = array;
++            return OK;
++        }
++        st = ERR_INVAL;
++        break;
++    }
++    p9k_json_free(array);
++    return st == OK ? ERR_INVAL : st;
++}
++
++static status_t p9k_json_parse_object(p9k_json_parser_t *parser,
++                                      unsigned depth,
++                                      p9k_json_value_t **out) {
++    p9k_json_value_t *object = p9k_json_new(P9K_JSON_OBJECT);
++    status_t st = OK;
++    if (!object) return ERR_NOMEM;
++    parser->cursor++;
++    p9k_json_skip_ws(parser);
++    if (parser->cursor < parser->end && *parser->cursor == '}') {
++        parser->cursor++;
++        *out = object;
++        return OK;
++    }
++    while (parser->cursor < parser->end) {
++        char *key = NULL;
++        p9k_json_value_t *member = NULL;
++        p9k_json_pair_t *next;
++        st = p9k_json_parse_string_raw(parser, &key);
++        if (st != OK) break;
++        p9k_json_skip_ws(parser);
++        if (parser->cursor >= parser->end || *parser->cursor != ':') {
++            free(key);
++            st = ERR_INVAL;
++            break;
++        }
++        parser->cursor++;
++        p9k_json_skip_ws(parser);
++        st = p9k_json_parse_value(parser, depth + 1U, &member);
++        if (st != OK) {
++            free(key);
++            break;
++        }
++        if (object->u.object.count == SIZE_MAX / sizeof(*next)) {
++            free(key);
++            p9k_json_free(member);
++            st = ERR_NOMEM;
++            break;
++        }
++        next = (p9k_json_pair_t *)realloc(
++            object->u.object.pairs,
++            (object->u.object.count + 1U) * sizeof(*next));
++        if (!next) {
++            free(key);
++            p9k_json_free(member);
++            st = ERR_NOMEM;
++            break;
++        }
++        object->u.object.pairs = next;
++        object->u.object.pairs[object->u.object.count].key = key;
++        object->u.object.pairs[object->u.object.count].value = member;
++        object->u.object.count++;
++        p9k_json_skip_ws(parser);
++        if (parser->cursor < parser->end && *parser->cursor == ',') {
++            parser->cursor++;
++            p9k_json_skip_ws(parser);
++            continue;
++        }
++        if (parser->cursor < parser->end && *parser->cursor == '}') {
++            parser->cursor++;
++            *out = object;
++            return OK;
++        }
++        st = ERR_INVAL;
++        break;
++    }
++    p9k_json_free(object);
++    return st == OK ? ERR_INVAL : st;
++}
++
++static status_t p9k_json_parse_value(p9k_json_parser_t *parser,
++                                     unsigned depth,
++                                     p9k_json_value_t **out) {
++    p9k_json_value_t *value;
++    *out = NULL;
++    if (depth > P9000_TESTPLAN_ITEMS_JSON_MAX_DEPTH) return ERR_INVAL;
++    p9k_json_skip_ws(parser);
++    if (parser->cursor >= parser->end) return ERR_INVAL;
++    switch (*parser->cursor) {
++        case '{': return p9k_json_parse_object(parser, depth, out);
++        case '[': return p9k_json_parse_array(parser, depth, out);
++        case '"': {
++            char *string = NULL;
++            status_t st = p9k_json_parse_string_raw(parser, &string);
++            if (st != OK) return st;
++            value = p9k_json_new(P9K_JSON_STRING);
++            if (!value) {
++                free(string);
++                return ERR_NOMEM;
++            }
++            value->u.string = string;
++            *out = value;
++            return OK;
++        }
++        case 't':
++            if ((size_t)(parser->end - parser->cursor) < 4U ||
++                memcmp(parser->cursor, "true", 4U) != 0)
++                return ERR_INVAL;
++            parser->cursor += 4;
++            value = p9k_json_new(P9K_JSON_BOOL);
++            if (!value) return ERR_NOMEM;
++            value->u.boolean = 1;
++            *out = value;
++            return OK;
++        case 'f':
++            if ((size_t)(parser->end - parser->cursor) < 5U ||
++                memcmp(parser->cursor, "false", 5U) != 0)
++                return ERR_INVAL;
++            parser->cursor += 5;
++            value = p9k_json_new(P9K_JSON_BOOL);
++            if (!value) return ERR_NOMEM;
++            value->u.boolean = 0;
++            *out = value;
++            return OK;
++        case 'n':
++            if ((size_t)(parser->end - parser->cursor) < 4U ||
++                memcmp(parser->cursor, "null", 4U) != 0)
++                return ERR_INVAL;
++            parser->cursor += 4;
++            value = p9k_json_new(P9K_JSON_NULL);
++            if (!value) return ERR_NOMEM;
++            *out = value;
++            return OK;
++        default:
++            if (*parser->cursor == '-' ||
++                isdigit((unsigned char)*parser->cursor))
++                return p9k_json_parse_number(parser, out);
++            return ERR_INVAL;
++    }
++}
++
++static void p9k_json_free(p9k_json_value_t *value) {
++    size_t i;
++    if (!value) return;
++    if (value->type == P9K_JSON_STRING) {
++        free(value->u.string);
++    } else if (value->type == P9K_JSON_ARRAY) {
++        for (i = 0; i < value->u.array.count; i++)
++            p9k_json_free(value->u.array.values[i]);
++        free(value->u.array.values);
++    } else if (value->type == P9K_JSON_OBJECT) {
++        for (i = 0; i < value->u.object.count; i++) {
++            free(value->u.object.pairs[i].key);
++            p9k_json_free(value->u.object.pairs[i].value);
++        }
++        free(value->u.object.pairs);
++    }
++    free(value);
++}
++
++static status_t p9k_json_parse(const char *raw, size_t len,
++                               p9k_json_value_t **out,
++                               char *detail, size_t detail_sz) {
++    p9k_json_parser_t parser;
++    status_t st;
++    *out = NULL;
++    parser.cursor = raw;
++    parser.end = raw + len;
++    st = p9k_json_parse_value(&parser, 0U, out);
++    if (st == OK) {
++        p9k_json_skip_ws(&parser);
++        if (parser.cursor != parser.end) {
++            p9k_json_free(*out);
++            *out = NULL;
++            st = ERR_INVAL;
++        }
++    }
++    if (st != OK) {
++        size_t offset = (size_t)(parser.cursor - raw);
++        if (st == ERR_NOMEM)
++            return p9k_error(detail, detail_sz, st,
++                             "out of memory while parsing JSON");
++        return p9k_error(detail, detail_sz, ERR_INVAL,
++                         "invalid JSON at byte %zu", offset);
++    }
++    return OK;
++}
++
++static p9k_json_value_t *p9k_object_get(const p9k_json_value_t *object,
++                                        const char *key) {
++    size_t i;
++    if (!object || object->type != P9K_JSON_OBJECT) return NULL;
++    for (i = object->u.object.count; i > 0U; i--) {
++        p9k_json_pair_t *pair = &object->u.object.pairs[i - 1U];
++        if (strcmp(pair->key, key) == 0) return pair->value;
++    }
++    return NULL;
++}
++
++static status_t p9k_required_string(const p9k_json_value_t *object,
++                                    const char *key, const char *context,
++                                    const char **out, char *detail,
++                                    size_t detail_sz) {
++    p9k_json_value_t *value = p9k_object_get(object, key);
++    if (!value || value->type != P9K_JSON_STRING)
++        return p9k_error(detail, detail_sz, ERR_INVAL,
++                         "%s.%s must be a JSON string", context, key);
++    *out = value->u.string;
++    return OK;
++}
++
++static int p9k_number_is_integral(double number) {
++    double integer_part;
++    return isfinite(number) && modf(number, &integer_part) == 0.0;
++}
++
++/* SHA-256 implementation copied from test_info_gen.c:1494-1630. */
++typedef struct {
++    uint32_t h[8];
++    uint64_t bitlen;
++    unsigned char buf[64];
++    size_t buf_len;
++} p9000_sha256_t;
++
++static uint32_t sha256_rotr(uint32_t x, uint32_t n) {
++    return (x >> n) | (x << (32U - n));
++}
++
++static void sha256_transform(p9000_sha256_t *ctx,
++                             const unsigned char block[64]) {
++    static const uint32_t k[64] = {
++        0x428a2f98U,0x71374491U,0xb5c0fbcfU,0xe9b5dba5U,
++        0x3956c25bU,0x59f111f1U,0x923f82a4U,0xab1c5ed5U,
++        0xd807aa98U,0x12835b01U,0x243185beU,0x550c7dc3U,
++        0x72be5d74U,0x80deb1feU,0x9bdc06a7U,0xc19bf174U,
++        0xe49b69c1U,0xefbe4786U,0x0fc19dc6U,0x240ca1ccU,
++        0x2de92c6fU,0x4a7484aaU,0x5cb0a9dcU,0x76f988daU,
++        0x983e5152U,0xa831c66dU,0xb00327c8U,0xbf597fc7U,
++        0xc6e00bf3U,0xd5a79147U,0x06ca6351U,0x14292967U,
++        0x27b70a85U,0x2e1b2138U,0x4d2c6dfcU,0x53380d13U,
++        0x650a7354U,0x766a0abbU,0x81c2c92eU,0x92722c85U,
++        0xa2bfe8a1U,0xa81a664bU,0xc24b8b70U,0xc76c51a3U,
++        0xd192e819U,0xd6990624U,0xf40e3585U,0x106aa070U,
++        0x19a4c116U,0x1e376c08U,0x2748774cU,0x34b0bcb5U,
++        0x391c0cb3U,0x4ed8aa4aU,0x5b9cca4fU,0x682e6ff3U,
++        0x748f82eeU,0x78a5636fU,0x84c87814U,0x8cc70208U,
++        0x90befffaU,0xa4506cebU,0xbef9a3f7U,0xc67178f2U
++    };
++    uint32_t w[64];
++    size_t i;
++    uint32_t a, b, c, d, e, f, g, h;
++    for (i = 0; i < 16U; i++) {
++        size_t j = i * 4U;
++        w[i] = ((uint32_t)block[j] << 24) |
++               ((uint32_t)block[j + 1U] << 16) |
++               ((uint32_t)block[j + 2U] << 8) |
++               ((uint32_t)block[j + 3U]);
++    }
++    for (i = 16U; i < 64U; i++) {
++        uint32_t s0 = sha256_rotr(w[i - 15U], 7) ^
++                      sha256_rotr(w[i - 15U], 18) ^ (w[i - 15U] >> 3);
++        uint32_t s1 = sha256_rotr(w[i - 2U], 17) ^
++                      sha256_rotr(w[i - 2U], 19) ^ (w[i - 2U] >> 10);
++        w[i] = w[i - 16U] + s0 + w[i - 7U] + s1;
++    }
++    a = ctx->h[0]; b = ctx->h[1]; c = ctx->h[2]; d = ctx->h[3];
++    e = ctx->h[4]; f = ctx->h[5]; g = ctx->h[6]; h = ctx->h[7];
++    for (i = 0; i < 64U; i++) {
++        uint32_t s1 = sha256_rotr(e, 6) ^ sha256_rotr(e, 11) ^
++                      sha256_rotr(e, 25);
++        uint32_t ch = (e & f) ^ ((~e) & g);
++        uint32_t temp1 = h + s1 + ch + k[i] + w[i];
++        uint32_t s0 = sha256_rotr(a, 2) ^ sha256_rotr(a, 13) ^
++                      sha256_rotr(a, 22);
++        uint32_t maj = (a & b) ^ (a & c) ^ (b & c);
++        uint32_t temp2 = s0 + maj;
++        h = g; g = f; f = e; e = d + temp1;
++        d = c; c = b; b = a; a = temp1 + temp2;
++    }
++    ctx->h[0] += a; ctx->h[1] += b; ctx->h[2] += c; ctx->h[3] += d;
++    ctx->h[4] += e; ctx->h[5] += f; ctx->h[6] += g; ctx->h[7] += h;
++}
++
++static void sha256_init(p9000_sha256_t *ctx) {
++    memset(ctx, 0, sizeof(*ctx));
++    ctx->h[0] = 0x6a09e667U; ctx->h[1] = 0xbb67ae85U;
++    ctx->h[2] = 0x3c6ef372U; ctx->h[3] = 0xa54ff53aU;
++    ctx->h[4] = 0x510e527fU; ctx->h[5] = 0x9b05688cU;
++    ctx->h[6] = 0x1f83d9abU; ctx->h[7] = 0x5be0cd19U;
++}
++
++static void sha256_update(p9000_sha256_t *ctx, const unsigned char *data,
++                          size_t len) {
++    size_t i;
++    for (i = 0; i < len; i++) {
++        ctx->buf[ctx->buf_len++] = data[i];
++        if (ctx->buf_len == 64U) {
++            sha256_transform(ctx, ctx->buf);
++            ctx->bitlen += 512U;
++            ctx->buf_len = 0;
++        }
++    }
++}
++
++static void sha256_final(p9000_sha256_t *ctx, unsigned char out[32]) {
++    size_t i = ctx->buf_len;
++    int j;
++    size_t k;
++    ctx->buf[i++] = 0x80U;
++    if (i > 56U) {
++        while (i < 64U) ctx->buf[i++] = 0;
++        sha256_transform(ctx, ctx->buf);
++        i = 0;
++    }
++    while (i < 56U) ctx->buf[i++] = 0;
++    ctx->bitlen += (uint64_t)ctx->buf_len * 8U;
++    for (j = 7; j >= 0; j--) {
++        ctx->buf[56 + (7 - j)] =
++            (unsigned char)((ctx->bitlen >> (j * 8)) & 0xffU);
++    }
++    sha256_transform(ctx, ctx->buf);
++    for (k = 0; k < 8U; k++) {
++        out[k * 4U] = (unsigned char)((ctx->h[k] >> 24) & 0xffU);
++        out[k * 4U + 1U] = (unsigned char)((ctx->h[k] >> 16) & 0xffU);
++        out[k * 4U + 2U] = (unsigned char)((ctx->h[k] >> 8) & 0xffU);
++        out[k * 4U + 3U] = (unsigned char)(ctx->h[k] & 0xffU);
++    }
++}
++
++static void sha256_hex(const void *data, size_t len, char out[65]) {
++    static const char hex[] = "0123456789abcdef";
++    unsigned char digest[32];
++    p9000_sha256_t ctx;
++    size_t i;
++    sha256_init(&ctx);
++    sha256_update(&ctx, (const unsigned char *)data, len);
++    sha256_final(&ctx, digest);
++    for (i = 0; i < 32U; i++) {
++        out[i * 2U] = hex[(digest[i] >> 4) & 0x0fU];
++        out[i * 2U + 1U] = hex[digest[i] & 0x0fU];
++    }
++    out[64] = '\0';
++}
++
++/* Mirrors resolve_synapse_artifact_url in test_info_gen.c:1767-1795. */
++static status_t resolve_synapse_artifact_url(const char *synapse_query_url,
++                                             const char *uri,
++                                             char **out_url) {
++    const char *authority;
++    const char *slash;
++    size_t origin_len;
++    size_t uri_len;
++    char *url;
++
++    *out_url = NULL;
++    if (!synapse_query_url || !synapse_query_url[0] || !uri || !uri[0])
++        return ERR_INVAL;
++    uri_len = strlen(uri);
++    if (strncmp(uri, "http://", 7U) == 0) {
++        if (uri_len == SIZE_MAX) return ERR_NOMEM;
++        url = (char *)malloc(uri_len + 1U);
++        if (!url) return ERR_NOMEM;
++        memcpy(url, uri, uri_len + 1U);
++        *out_url = url;
++        return OK;
++    }
++    if (uri[0] != '/') return ERR_INVAL;
++    if (strstr(uri, "/../") || strstr(uri, "/..") || strstr(uri, "../"))
++        return ERR_INVAL;
++    if (strncmp(synapse_query_url, "http://", 7U) != 0) return ERR_INVAL;
++    authority = synapse_query_url + 7;
++    slash = strchr(authority, '/');
++    origin_len = slash ? (size_t)(slash - synapse_query_url)
++                       : strlen(synapse_query_url);
++    if (origin_len == 0U || origin_len > SIZE_MAX - uri_len - 1U)
++        return ERR_NOMEM;
++    url = (char *)malloc(origin_len + uri_len + 1U);
++    if (!url) return ERR_NOMEM;
++    memcpy(url, synapse_query_url, origin_len);
++    memcpy(url + origin_len, uri, uri_len + 1U);
++    *out_url = url;
++    return OK;
++}
++
++static status_t p9k_default_http_get(const char *url, int timeout_ms,
++                                     string_t **out_body, void *udata) {
++    (void)udata;
++    return cortex_http_get_with_timeout(url, timeout_ms, out_body);
++}
++
++status_t prod_p9000_testplan_items_fetch(const char *synapse_url,
++                                         const char *ref_json,
++                                         prod_p9000_testplan_items_get_fn get_fn,
++                                         void *udata,
++                                         char **out_raw,
++                                         size_t *out_len,
++                                         char *detail,
++                                         size_t detail_sz) {
++    p9k_json_value_t *ref = NULL;
++    p9k_json_value_t *encoding_value;
++    p9k_json_value_t *sha_value;
++    const char *uri;
++    const char *sha;
++    char *url = NULL;
++    string_t *body = NULL;
++    const char *body_ptr = NULL;
++    size_t body_len = 0;
++    char *raw = NULL;
++    char actual[65];
++    status_t st;
++    size_t i;
++
++    p9k_detail_clear(detail, detail_sz);
++    if (out_raw) *out_raw = NULL;
++    if (out_len) *out_len = 0;
++    if (!out_raw || !out_len) return ERR_INVAL;
++    if (!synapse_url || !ref_json)
++        return p9k_error(detail, detail_sz, ERR_INVAL,
++                         "synapse_url and ref_json are required");
++
++    st = p9k_json_parse(ref_json, strlen(ref_json), &ref, detail, detail_sz);
++    if (st != OK) return st;
++    if (ref->type != P9K_JSON_OBJECT) {
++        st = p9k_error(detail, detail_sz, ERR_INVAL,
++                       "testplan_items ref must be a JSON object");
++        goto done;
++    }
++    st = p9k_required_string(ref, "uri", "ref", &uri, detail, detail_sz);
++    if (st != OK) goto done;
++    if (!uri[0]) {
++        st = p9k_error(detail, detail_sz, ERR_INVAL, "ref.uri must not be empty");
++        goto done;
++    }
++    encoding_value = p9k_object_get(ref, "encoding");
++    if (encoding_value && encoding_value->type != P9K_JSON_STRING) {
++        st = p9k_error(detail, detail_sz, ERR_INVAL,
++                       "ref.encoding must be a JSON string");
++        goto done;
++    }
++    if (encoding_value && encoding_value->u.string[0] &&
++        strcmp(encoding_value->u.string, "identity") != 0) {
++        st = p9k_error(detail, detail_sz, ERR_UNSUPPORTED,
++                       "unsupported testplan_items encoding: %s",
++                       encoding_value->u.string);
++        goto done;
++    }
++    sha_value = p9k_object_get(ref, "sha256");
++    if (!sha_value || sha_value->type != P9K_JSON_STRING) {
++        st = p9k_error(detail, detail_sz, ERR_INVAL,
++                       "ref.sha256 must be a JSON string");
++        goto done;
++    }
++    sha = sha_value->u.string;
++    if (strlen(sha) != 64U) {
++        st = p9k_error(detail, detail_sz, ERR_INVAL,
++                       "ref.sha256 must be 64 lowercase hexadecimal characters");
++        goto done;
++    }
++    for (i = 0; i < 64U; i++) {
++        if (!((sha[i] >= '0' && sha[i] <= '9') ||
++              (sha[i] >= 'a' && sha[i] <= 'f'))) {
++            st = p9k_error(detail, detail_sz, ERR_INVAL,
++                           "ref.sha256 must be 64 lowercase hexadecimal characters");
++            goto done;
++        }
++    }
++    st = resolve_synapse_artifact_url(synapse_url, uri, &url);
++    if (st != OK) {
++        (void)p9k_error(detail, detail_sz, st,
++                        "testplan_items ref uri cannot be resolved against Synapse URL");
++        goto done;
++    }
++    if (!get_fn) get_fn = p9k_default_http_get;
++    st = get_fn(url, P9000_TESTPLAN_ITEMS_FETCH_TIMEOUT_MS, &body, udata);
++    if (st != OK || !body) {
++        (void)p9k_error(detail, detail_sz, st == OK ? ERR_INVAL : st,
++                        "testplan_items fetch failed (status=%d, uri=%s)",
++                        (int)st, uri);
++        goto done;
++    }
++    if (string_c_str(body, &body_ptr) != OK ||
++        string_size(body, &body_len) != OK || !body_ptr) {
++        st = p9k_error(detail, detail_sz, ERR_INVAL,
++                       "testplan_items response body could not be read");
++        goto done;
++    }
++    if (body_len == SIZE_MAX) {
++        st = p9k_error(detail, detail_sz, ERR_NOMEM,
++                       "testplan_items response is too large");
++        goto done;
++    }
++    raw = (char *)malloc(body_len + 1U);
++    if (!raw) {
++        st = p9k_error(detail, detail_sz, ERR_NOMEM,
++                       "out of memory copying testplan_items response");
++        goto done;
++    }
++    memcpy(raw, body_ptr, body_len);
++    raw[body_len] = '\0';
++    sha256_hex(raw, body_len, actual);
++    if (strcmp(actual, sha) != 0) {
++        st = p9k_error(detail, detail_sz, ERR_INVAL,
++                       "testplan_items sha256 mismatch (expected=%s actual=%s)",
++                       sha, actual);
++        goto done;
++    }
++    *out_raw = raw;
++    *out_len = body_len;
++    raw = NULL;
++    st = OK;
++
++done:
++    free(raw);
++    if (body) {
++        (void)string_destroy(body);
++        free(body);
++    }
++    free(url);
++    p9k_json_free(ref);
++    return st;
++}
++
++/* ── Bundle validation and build-input serialization ────────────────── */
++
++static status_t p9k_expect_schema(const p9k_json_value_t *object,
++                                  const char *context,
++                                  const char *expected,
++                                  char *detail, size_t detail_sz) {
++    const char *schema = NULL;
++    status_t st = p9k_required_string(object, "schema", context, &schema,
++                                      detail, detail_sz);
++    if (st != OK) return st;
++    if (strcmp(schema, expected) != 0)
++        return p9k_error(detail, detail_sz, ERR_INVAL,
++                         "%s.schema must be %s (actual=%s)",
++                         context, expected, schema);
++    return OK;
++}
++
++static status_t p9k_prepare_items(p9k_json_value_t *root,
++                                  p9k_json_value_t **out_items,
++                                  p9k_json_value_t **out_type_catalog,
++                                  size_t *out_group_count,
++                                  char *detail, size_t detail_sz) {
++    p9k_json_value_t *testplan_items;
++    p9k_json_value_t *type_catalog;
++    p9k_json_value_t *items;
++    size_t i;
++    size_t group_count = 0;
++    long long previous_seq = 0;
++    int have_previous = 0;
++
++    if (root->type != P9K_JSON_OBJECT)
++        return p9k_error(detail, detail_sz, ERR_INVAL,
++                         "testplan_items bundle must be a JSON object");
++    {
++        status_t st = p9k_expect_schema(root, "bundle",
++                                        "testplan_items_bundle/1",
++                                        detail, detail_sz);
++        if (st != OK) return st;
++    }
++    testplan_items = p9k_object_get(root, "testplan_items");
++    if (!testplan_items || testplan_items->type != P9K_JSON_OBJECT)
++        return p9k_error(detail, detail_sz, ERR_INVAL,
++                         "testplan_items must be a JSON object");
++    {
++        status_t st = p9k_expect_schema(testplan_items, "testplan_items",
++                                        "testplan_items/1", detail, detail_sz);
++        if (st != OK) return st;
++    }
++    type_catalog = p9k_object_get(root, "type_catalog");
++    if (!type_catalog || type_catalog->type != P9K_JSON_OBJECT)
++        return p9k_error(detail, detail_sz, ERR_INVAL,
++                         "type_catalog must be a JSON object");
++    {
++        status_t st = p9k_expect_schema(type_catalog, "type_catalog",
++                                        "type_catalog/1", detail, detail_sz);
++        if (st != OK) return st;
++    }
++    items = p9k_object_get(testplan_items, "items");
++    if (!items || items->type != P9K_JSON_ARRAY)
++        return p9k_error(detail, detail_sz, ERR_INVAL,
++                         "testplan_items.items must be a JSON array");
++
++    for (i = 0; i < items->u.array.count; i++) {
++        p9k_json_value_t *item = items->u.array.values[i];
++        p9k_json_value_t *seq;
++        p9k_json_value_t *outputs;
++        size_t j;
++        size_t enabled_count = 0;
++        long long current_seq;
++        if (!item || item->type != P9K_JSON_OBJECT)
++            return p9k_error(detail, detail_sz, ERR_INVAL,
++                             "items[%zu] must be a JSON object", i);
++        seq = p9k_object_get(item, "seq");
++        if (!seq || seq->type != P9K_JSON_NUMBER ||
++            !p9k_number_is_integral(seq->u.number) ||
++            seq->u.number < -9223372036854775808.0 ||
++            seq->u.number >= 9223372036854775808.0)
++            return p9k_error(detail, detail_sz, ERR_INVAL,
++                             "items[%zu].seq must be an integer", i);
++        current_seq = (long long)seq->u.number;
++        if (have_previous && current_seq <= previous_seq)
++            return p9k_error(detail, detail_sz, ERR_INVAL,
++                             "items[%zu].seq must be strictly increasing", i);
++        previous_seq = current_seq;
++        have_previous = 1;
++        outputs = p9k_object_get(item, "outputs");
++        if (!outputs || outputs->type != P9K_JSON_ARRAY)
++            return p9k_error(detail, detail_sz, ERR_INVAL,
++                             "items[%zu].outputs must be a JSON array", i);
++        for (j = 0; j < outputs->u.array.count; j++) {
++            p9k_json_value_t *output = outputs->u.array.values[j];
++            p9k_json_value_t *enabled;
++            if (!output || output->type != P9K_JSON_OBJECT)
++                return p9k_error(detail, detail_sz, ERR_INVAL,
++                                 "items[%zu].outputs[%zu] must be an object", i, j);
++            enabled = p9k_object_get(output, "enabled");
++            if (!enabled || enabled->type != P9K_JSON_BOOL)
++                return p9k_error(detail, detail_sz, ERR_INVAL,
++                                 "items[%zu].outputs[%zu].enabled must be a JSON bool",
++                                 i, j);
++            if (enabled->u.boolean) enabled_count++;
++        }
++        if (enabled_count > 0U) group_count++;
++    }
++    if (group_count == 0U)
++        return p9k_error(detail, detail_sz, ERR_INVAL,
++                         "no enabled outputs: nothing to export");
++    *out_items = items;
++    *out_type_catalog = type_catalog;
++    *out_group_count = group_count;
++    return OK;
++}
++
++static status_t p9k_validate_name(const char *value, const char *field,
++                                  const char *item_key, int allow_tilde,
++                                  char *detail, size_t detail_sz) {
++    const unsigned char *p = (const unsigned char *)value;
++    size_t len = strlen(value);
++    size_t i;
++    if (len > 255U)
++        return p9k_error(detail, detail_sz, ERR_INVAL,
++                         "item_key=%s %s exceeds 255 bytes", item_key, field);
++    for (i = 0; i < len; i++) {
++        unsigned char ch = p[i];
++        if (ch == '`' || ch < 0x20U || ch == 0x7fU)
++            return p9k_error(detail, detail_sz, ERR_INVAL,
++                             "item_key=%s %s contains a forbidden character",
++                             item_key, field);
++        if (!allow_tilde && ch == '~')
++            return p9k_error(detail, detail_sz, ERR_INVAL,
++                             "item_key=%s %s must not contain '~'",
++                             item_key, field);
++    }
++    return OK;
++}
++
++static status_t p9k_validate_value_key(const char *key, const char *item_key,
++                                       char *detail, size_t detail_sz) {
++    size_t i;
++    if (!((key[0] >= 'A' && key[0] <= 'Z') ||
++          (key[0] >= 'a' && key[0] <= 'z') || key[0] == '_'))
++        return p9k_error(detail, detail_sz, ERR_INVAL,
++                         "item_key=%s invalid resolved_values key: %s",
++                         item_key, key);
++    for (i = 1U; key[i]; i++) {
++        if (!((key[i] >= 'A' && key[i] <= 'Z') ||
++              (key[i] >= 'a' && key[i] <= 'z') ||
++              (key[i] >= '0' && key[i] <= '9') || key[i] == '_'))
++            return p9k_error(detail, detail_sz, ERR_INVAL,
++                             "item_key=%s invalid resolved_values key: %s",
++                             item_key, key);
++    }
++    return OK;
++}
++
++static status_t p9k_note_module(char ***modules, size_t *module_count,
++                                const char *module) {
++    size_t i;
++    char **next;
++    for (i = 0; i < *module_count; i++) {
++        if (strcmp((*modules)[i], module) == 0) return OK;
++    }
++    if (*module_count == SIZE_MAX / sizeof(*next)) return ERR_NOMEM;
++    next = (char **)realloc(*modules, (*module_count + 1U) * sizeof(*next));
++    if (!next) return ERR_NOMEM;
++    next[*module_count] = (char *)module;
++    *modules = next;
++    (*module_count)++;
++    return OK;
++}
++
++static int p9k_is_pin_key(const p9k_json_value_t *pin_keys, const char *key) {
++    size_t i;
++    for (i = 0; i < pin_keys->u.array.count; i++) {
++        p9k_json_value_t *pin = pin_keys->u.array.values[i];
++        if (pin->type == P9K_JSON_STRING && strcmp(pin->u.string, key) == 0)
++            return 1;
++    }
++    return 0;
++}
++
++static status_t p9k_append_member_prefix(p9k_buf_t *buf, size_t *count,
++                                         const char *key) {
++    status_t st;
++    if (*count > 0U) {
++        st = p9k_buf_append_char(buf, ',');
++        if (st != OK) return st;
++    }
++    st = p9k_buf_append_json_string(buf, key);
++    if (st == OK) st = p9k_buf_append_char(buf, ':');
++    if (st == OK) (*count)++;
++    return st;
++}
++
++static status_t p9k_append_number_string(p9k_buf_t *buf, double number) {
++    char formatted[64];
++    (void)snprintf(formatted, sizeof(formatted), "%.15g", number);
++    return p9k_buf_append_json_string(buf, formatted);
++}
++
++static status_t p9k_append_resolved_condition(
++    p9k_buf_t *out, const p9k_json_value_t *values,
++    const p9k_json_value_t *pin_keys, const p9k_json_value_t *params,
++    const char *item_key, char *detail, size_t detail_sz) {
++    p9k_buf_t value_entries = {0};
++    p9k_buf_t type_entries = {0};
++    p9k_buf_t terminal_entries = {0};
++    size_t value_count = 0;
++    size_t type_count = 0;
++    size_t terminal_count = 0;
++    size_t i;
++    status_t st = OK;
++
++    for (i = 0; i < pin_keys->u.array.count; i++) {
++        p9k_json_value_t *pin = pin_keys->u.array.values[i];
++        p9k_json_value_t *value;
++        const char *key;
++        if (!pin || pin->type != P9K_JSON_STRING) {
++            st = p9k_error(detail, detail_sz, ERR_INVAL,
++                           "item_key=%s catalog pin_keys must contain strings",
++                           item_key);
++            goto done;
++        }
++        key = pin->u.string;
++        st = p9k_validate_value_key(key, item_key, detail, detail_sz);
++        if (st != OK) goto done;
++        value = p9k_object_get(values, key);
++        if (!value) {
++            st = p9k_error(detail, detail_sz, ERR_INVAL,
++                           "item_key=%s missing pin value: %s", item_key, key);
++            goto done;
++        }
++        st = p9k_append_member_prefix(&value_entries, &value_count, key);
++        if (st != OK) goto done;
++        if (value->type == P9K_JSON_STRING) {
++            st = p9k_buf_append_json_string(&value_entries, value->u.string);
++        } else if (value->type == P9K_JSON_NUMBER &&
++                   p9k_number_is_integral(value->u.number)) {
++            st = p9k_append_number_string(&value_entries, value->u.number);
++        } else {
++            st = p9k_error(detail, detail_sz, ERR_INVAL,
++                           "item_key=%s pin %s must be a string or integer",
++                           item_key, key);
++            goto done;
++        }
++        if (st != OK) goto done;
++        if (terminal_count > 0U) {
++            st = p9k_buf_append_char(&terminal_entries, ',');
++            if (st != OK) goto done;
++        }
++        st = p9k_buf_append_json_string(&terminal_entries, key);
++        if (st != OK) goto done;
++        terminal_count++;
++    }
++
++    for (i = 0; i < values->u.object.count; i++) {
++        const char *key = values->u.object.pairs[i].key;
++        p9k_json_value_t *value = values->u.object.pairs[i].value;
++        p9k_json_value_t *param;
++        const char *catalog_type = "STRING";
++        const char *input_type = "STRING";
++        int emit_input_type = 1;
++        st = p9k_validate_value_key(key, item_key, detail, detail_sz);
++        if (st != OK) goto done;
++        if (strcmp(key, "token") == 0 || strcmp(key, "OutputName") == 0 ||
++            strcmp(key, "TGroupKey") == 0 || p9k_is_pin_key(pin_keys, key))
++            continue;
++        param = params ? p9k_object_get(params, key) : NULL;
++        if (param) {
++            p9k_json_value_t *type;
++            if (param->type != P9K_JSON_OBJECT) {
++                st = p9k_error(detail, detail_sz, ERR_INVAL,
++                               "item_key=%s catalog param %s must be an object",
++                               item_key, key);
++                goto done;
++            }
++            type = p9k_object_get(param, "type");
++            if (!type || type->type != P9K_JSON_STRING) {
++                st = p9k_error(detail, detail_sz, ERR_INVAL,
++                               "item_key=%s catalog param %s.type must be a string",
++                               item_key, key);
++                goto done;
++            }
++            catalog_type = type->u.string;
++        }
++        if (strcmp(catalog_type, "REAL") != 0 &&
++            strcmp(catalog_type, "INTEGER") != 0 &&
++            strcmp(catalog_type, "STRING") != 0 &&
++            strcmp(catalog_type, "NUM_STRING") != 0) {
++            st = p9k_error(detail, detail_sz, ERR_UNSUPPORTED,
++                           "item_key=%s unsupported catalog type for %s: %s",
++                           item_key, key, catalog_type);
++            goto done;
++        }
++
++        st = p9k_append_member_prefix(&value_entries, &value_count, key);
++        if (st != OK) goto done;
++        if (strcmp(catalog_type, "REAL") == 0) {
++            input_type = "REAL";
++            if (value->type != P9K_JSON_NUMBER || !isfinite(value->u.number)) {
++                st = p9k_error(detail, detail_sz, ERR_INVAL,
++                               "item_key=%s %s must be a finite REAL number",
++                               item_key, key);
++                goto done;
++            }
++            st = p9k_append_number_string(&value_entries, value->u.number);
++        } else if (strcmp(catalog_type, "INTEGER") == 0) {
++            input_type = "INTEGER";
++            if (value->type != P9K_JSON_NUMBER ||
++                !p9k_number_is_integral(value->u.number)) {
++                st = p9k_error(detail, detail_sz, ERR_INVAL,
++                               "item_key=%s %s must be an INTEGER number",
++                               item_key, key);
++                goto done;
++            }
++            st = p9k_append_number_string(&value_entries, value->u.number);
++        } else if (value->type == P9K_JSON_STRING) {
++            st = p9k_buf_append_json_string(&value_entries, value->u.string);
++            if (value->u.string[0] == '\'' || value->u.string[0] == '`')
++                emit_input_type = 0;
++        } else if (value->type == P9K_JSON_NUMBER) {
++            st = p9k_append_number_string(&value_entries, value->u.number);
++        } else {
++            st = p9k_error(detail, detail_sz, ERR_INVAL,
++                           "item_key=%s %s must be a string or number",
++                           item_key, key);
++            goto done;
++        }
++        if (st != OK) goto done;
++        if (emit_input_type) {
++            st = p9k_append_member_prefix(&type_entries, &type_count, key);
++            if (st != OK) goto done;
++            st = p9k_buf_append_json_string(&type_entries, input_type);
++            if (st != OK) goto done;
++        }
++    }
++
++    st = p9k_buf_append_cstr(out, "\"values\":{");
++    if (st == OK && value_entries.len > 0U)
++        st = p9k_buf_append_mem(out, value_entries.data, value_entries.len);
++    if (st == OK) st = p9k_buf_append_cstr(out, "},\"input_types\":{");
++    if (st == OK && type_entries.len > 0U)
++        st = p9k_buf_append_mem(out, type_entries.data, type_entries.len);
++    if (st == OK)
++        st = p9k_buf_append_cstr(out, "},\"stringp_terminals\":[");
++    if (st == OK && terminal_entries.len > 0U)
++        st = p9k_buf_append_mem(out, terminal_entries.data, terminal_entries.len);
++    if (st == OK) st = p9k_buf_append_char(out, ']');
++    if (st == ERR_NOMEM)
++        (void)p9k_error(detail, detail_sz, st,
++                        "out of memory building resolved_condition");
++
++done:
++    p9k_buf_free(&value_entries);
++    p9k_buf_free(&type_entries);
++    p9k_buf_free(&terminal_entries);
++    return st;
++}
++
++static status_t p9k_build_group(p9k_buf_t *groups, size_t group_index,
++                                p9k_json_value_t *item,
++                                p9k_json_value_t *type_catalog,
++                                const char *variant_id,
++                                char ***modules, size_t *module_count,
++                                char *detail, size_t detail_sz) {
++    const char *item_key;
++    const char *module;
++    const char *dut;
++    const char *dut_type;
++    const char *meas_code;
++    const char *algorithm_id;
++    const char *default_group = "";
++    const char *group;
++    p9k_json_value_t *group_value;
++    p9k_json_value_t *values;
++    p9k_json_value_t *outputs;
++    p9k_json_value_t *types;
++    p9k_json_value_t *dut_entry;
++    p9k_json_value_t *measurements;
++    p9k_json_value_t *measurement;
++    p9k_json_value_t *pin_keys;
++    p9k_json_value_t *params;
++    p9k_buf_t expected = {0};
++    p9k_buf_t algorithm_call = {0};
++    p9k_buf_t variable_name = {0};
++    char test_group_id[32];
++    size_t output_n = 0;
++    size_t i;
++    status_t st;
++
++    (void)snprintf(test_group_id, sizeof(test_group_id), "tg%03zu", group_index);
++    st = p9k_required_string(item, "item_key", "item", &item_key,
++                             detail, detail_sz);
++    if (st != OK) return st;
++    st = p9k_required_string(item, "module", "item", &module,
++                             detail, detail_sz);
++    if (st != OK) return st;
++    st = p9k_required_string(item, "dut", "item", &dut,
++                             detail, detail_sz);
++    if (st != OK) return st;
++    st = p9k_validate_name(module, "module", item_key, 0, detail, detail_sz);
++    if (st != OK) return st;
++    st = p9k_validate_name(dut, "dut", item_key, 0, detail, detail_sz);
++    if (st != OK) return st;
++    st = p9k_required_string(item, "dut_type", "item", &dut_type,
++                             detail, detail_sz);
++    if (st != OK) return st;
++    st = p9k_required_string(item, "meas_code", "item", &meas_code,
++                             detail, detail_sz);
++    if (st != OK) return st;
++    st = p9k_required_string(item, "sdk_algorithm", "item", &algorithm_id,
++                             detail, detail_sz);
++    if (st != OK) return st;
++    group_value = p9k_object_get(item, "group");
++    if (!group_value || group_value->type == P9K_JSON_NULL) {
++        group = default_group;
++    } else if (group_value->type == P9K_JSON_STRING) {
++        group = group_value->u.string;
++    } else {
++        return p9k_error(detail, detail_sz, ERR_INVAL,
++                         "item_key=%s group must be a string or null", item_key);
++    }
++    st = p9k_validate_name(group, "group", item_key, 1, detail, detail_sz);
++    if (st != OK) return st;
++    values = p9k_object_get(item, "resolved_values");
++    if (!values || values->type != P9K_JSON_OBJECT)
++        return p9k_error(detail, detail_sz, ERR_INVAL,
++                         "item_key=%s resolved_values must be an object", item_key);
++    outputs = p9k_object_get(item, "outputs");
++    types = p9k_object_get(type_catalog, "types");
++    if (!types || types->type != P9K_JSON_OBJECT)
++        return p9k_error(detail, detail_sz, ERR_INVAL,
++                         "type_catalog.types must be an object");
++    dut_entry = p9k_object_get(types, dut_type);
++    if (!dut_entry || dut_entry->type != P9K_JSON_OBJECT)
++        return p9k_error(detail, detail_sz, ERR_INVAL,
++                         "item_key=%s catalog dut_type not found: %s",
++                         item_key, dut_type);
++    measurements = p9k_object_get(dut_entry, "measurements");
++    if (!measurements || measurements->type != P9K_JSON_OBJECT)
++        return p9k_error(detail, detail_sz, ERR_INVAL,
++                         "item_key=%s catalog measurements missing for %s",
++                         item_key, dut_type);
++    measurement = p9k_object_get(measurements, meas_code);
++    if (!measurement || measurement->type != P9K_JSON_OBJECT)
++        return p9k_error(detail, detail_sz, ERR_INVAL,
++                         "item_key=%s catalog measurement not found: %s/%s",
++                         item_key, dut_type, meas_code);
++    pin_keys = p9k_object_get(measurement, "pin_keys");
++    if (!pin_keys || pin_keys->type != P9K_JSON_ARRAY)
++        return p9k_error(detail, detail_sz, ERR_INVAL,
++                         "item_key=%s catalog measurement pin_keys must be an array",
++                         item_key);
++    params = p9k_object_get(measurement, "params");
++    if (params && params->type != P9K_JSON_OBJECT)
++        return p9k_error(detail, detail_sz, ERR_INVAL,
++                         "item_key=%s catalog measurement params must be an object",
++                         item_key);
++
++    if (group_index > 1U) {
++        st = p9k_buf_append_char(groups, ',');
++        if (st != OK) goto nomem;
++    }
++    st = p9k_buf_append_char(groups, '{');
++    if (st == OK) st = p9k_buf_append_cstr(groups, "\"test_group_id\":");
++    if (st == OK) st = p9k_buf_append_json_string(groups, test_group_id);
++    if (st == OK) st = p9k_buf_append_cstr(groups, ",\"algorithm_call_id\":");
++    if (st == OK)
++        st = p9k_buf_append_fmt(&algorithm_call, "%s__%s", variant_id,
++                                test_group_id);
++    if (st == OK) st = p9k_buf_append_json_string(groups, algorithm_call.data);
++    if (st == OK)
++        st = p9k_buf_append_cstr(groups,
++            ",\"grouping_status\":\"algorithm-condition\",\"algorithm_id\":");
++    if (st == OK) st = p9k_buf_append_json_string(groups, algorithm_id);
++    if (st == OK) st = p9k_buf_append_cstr(groups, ",\"condition_id\":");
++    if (st == OK) st = p9k_buf_append_json_string(groups, test_group_id);
++    if (st == OK) st = p9k_buf_append_cstr(groups, ",\"condition_signature\":");
++    if (st == OK) st = p9k_buf_append_json_string(groups, test_group_id);
++    if (st == OK)
++        st = p9k_buf_append_cstr(groups,
++            ",\"tgroup_key\":\"TG_STD_1\",\"outputs\":[");
++    if (st != OK) goto nomem;
++
++    for (i = 0; i < outputs->u.array.count; i++) {
++        p9k_json_value_t *output = outputs->u.array.values[i];
++        p9k_json_value_t *enabled = p9k_object_get(output, "enabled");
++        const char *name;
++        const char *code;
++        const char *source_key;
++        int is_default_group;
++        if (!enabled->u.boolean) continue;
++        output_n++;
++        st = p9k_required_string(output, "name", "output", &name,
++                                 detail, detail_sz);
++        if (st != OK) goto done;
++        st = p9k_required_string(output, "code", "output", &code,
++                                 detail, detail_sz);
++        if (st != OK) goto done;
++        st = p9k_required_string(output, "source_key", "output", &source_key,
++                                 detail, detail_sz);
++        if (st != OK) goto done;
++        st = p9k_validate_name(name, "name", item_key, 1, detail, detail_sz);
++        if (st != OK) goto done;
++        st = p9k_validate_name(code, "code", item_key, 0, detail, detail_sz);
++        if (st != OK) goto done;
++
++        expected.len = 0;
++        if (expected.data) expected.data[0] = '\0';
++        st = p9k_buf_append_fmt(&expected, "%s~%s", dut, code);
++        is_default_group = group[0] == '\0' || strcmp(group, "DEFAULT") == 0;
++        if (st == OK && !is_default_group)
++            st = p9k_buf_append_fmt(&expected, "_%s", group);
++        if (st != OK) goto nomem;
++        if (strcmp(name, expected.data) != 0) {
++            st = p9k_error(detail, detail_sz, ERR_INVAL,
++                           "item_key=%s name=%s does not match expected %s",
++                           item_key, name, expected.data);
++            goto done;
++        }
++        st = p9k_note_module(modules, module_count, module);
++        if (st != OK) goto nomem;
++
++        if (output_n > 1U) st = p9k_buf_append_char(groups, ',');
++        if (st == OK) st = p9k_buf_append_cstr(groups, "{\"item_name\":");
++        if (st == OK) st = p9k_buf_append_json_string(groups, name);
++        if (st == OK) st = p9k_buf_append_cstr(groups, ",\"module\":");
++        if (st == OK) st = p9k_buf_append_json_string(groups, module);
++        if (st == OK) st = p9k_buf_append_cstr(groups, ",\"dut\":");
++        if (st == OK) st = p9k_buf_append_json_string(groups, dut);
++        if (st == OK)
++            st = p9k_buf_append_fmt(groups, ",\"output_n\":%zu", output_n);
++        if (st == OK)
++            st = p9k_buf_append_cstr(groups,
++                ",\"algorithm\":{\"algorithm_id\":");
++        if (st == OK) st = p9k_buf_append_json_string(groups, algorithm_id);
++        if (st == OK)
++            st = p9k_buf_append_fmt(groups,
++                "},\"algorithm_output\":{\"index\":%zu,\"name\":", output_n);
++        if (st == OK) st = p9k_buf_append_json_string(groups, source_key);
++        variable_name.len = 0;
++        if (variable_name.data) variable_name.data[0] = '\0';
++        if (st == OK)
++            st = p9k_buf_append_fmt(&variable_name, "_TDE_%s", source_key);
++        if (st == OK) st = p9k_buf_append_cstr(groups, ",\"variable_name\":");
++        if (st == OK)
++            st = p9k_buf_append_json_string(groups, variable_name.data);
++        if (st == OK)
++            st = p9k_buf_append_cstr(groups,
++                ",\"type\":\"REAL\",\"source_key\":");
++        if (st == OK) st = p9k_buf_append_json_string(groups, source_key);
++        if (st == OK)
++            st = p9k_buf_append_cstr(groups, "},\"resolved_condition\":{");
++        if (st == OK)
++            st = p9k_append_resolved_condition(groups, values, pin_keys, params,
++                                               item_key, detail, detail_sz);
++        if (st == OK) st = p9k_buf_append_cstr(groups, "}}");
++        if (st == ERR_NOMEM) goto nomem;
++        if (st != OK) goto done;
++    }
++    st = p9k_buf_append_cstr(groups, "]}");
++    if (st != OK) goto nomem;
++    st = OK;
++    goto done;
++
++nomem:
++    st = p9k_error(detail, detail_sz, ERR_NOMEM,
++                   "out of memory building output_route_seed group");
++done:
++    p9k_buf_free(&algorithm_call);
++    p9k_buf_free(&expected);
++    p9k_buf_free(&variable_name);
++    return st;
++}
++
++static status_t p9k_append_envelope(
++    p9k_buf_t *doc, const p9k_buf_t *groups,
++    const prod_p9000_testplan_items_opts_t *opts,
++    const char *profile_id, const char *variant_id,
++    const char *execution_group_id, const char *mask_signature,
++    const char *flatzone, char *const *modules, size_t module_count,
++    char *detail, size_t detail_sz) {
++    p9k_buf_t temp = {0};
++    status_t st;
++    size_t i;
++
++    st = p9k_buf_append_fmt(&temp, "%s.tplx", opts->testplan_name);
++    if (st != OK) goto nomem;
++    st = p9k_buf_append_cstr(doc,
++        "{\"kind\":\"cortex.production.p9000_build_input\","
++        "\"artifact\":{\"testplan_name\":");
++    if (st == OK) st = p9k_buf_append_json_string(doc, opts->testplan_name);
++    if (st == OK) st = p9k_buf_append_cstr(doc, ",\"tplx_file\":");
++    if (st == OK) st = p9k_buf_append_json_string(doc, temp.data);
++    if (st == OK)
++        st = p9k_buf_append_cstr(doc, "},\"lot\":{\"lot_id\":");
++    if (st == OK) st = p9k_buf_append_json_string(doc, opts->lot_id);
++    if (st == OK) st = p9k_buf_append_cstr(doc, ",\"partid\":");
++    if (st == OK) st = p9k_buf_append_json_string(doc, opts->partid);
++    if (st == OK) st = p9k_buf_append_cstr(doc, ",\"profile_id\":");
++    if (st == OK) st = p9k_buf_append_json_string(doc, profile_id);
++    if (st == OK)
++        st = p9k_buf_append_fmt(doc, ",\"wafer_slot\":%d,\"wafer_label\":",
++                                opts->wafer_slot);
++    temp.len = 0;
++    if (temp.data) temp.data[0] = '\0';
++    if (st == OK)
++        st = p9k_buf_append_fmt(&temp, "%s.%02d", opts->lot_id,
++                                opts->wafer_slot);
++    if (st == OK) st = p9k_buf_append_json_string(doc, temp.data);
++    if (st == OK)
++        st = p9k_buf_append_cstr(doc,
++            "},\"design\":{\"rotation\":0,\"flatzone\":");
++    if (st == OK) st = p9k_buf_append_json_string(doc, flatzone);
++    if (st == OK)
++        st = p9k_buf_append_cstr(doc,
++            ",\"ref_die\":{\"x\":5,\"y\":4},"
++            "\"step_pitch\":{\"x\":26000,\"y\":33000},"
++            "\"chip_size\":{\"x\":26000,\"y\":33000},"
++            "\"wafer_size_um\":300000,\"wafer_size_mm\":300},"
++            "\"module_placements\":[");
++    if (st != OK) goto nomem;
++    for (i = 0; i < module_count; i++) {
++        if (i > 0U) st = p9k_buf_append_char(doc, ',');
++        if (st == OK) st = p9k_buf_append_cstr(doc, "{\"name\":");
++        if (st == OK) st = p9k_buf_append_json_string(doc, modules[i]);
++        if (st == OK)
++            st = p9k_buf_append_cstr(doc,
++                ",\"coord\":{\"x\":11111,\"y\":22222}}");
++        if (st != OK) goto nomem;
++    }
++    st = p9k_buf_append_cstr(doc,
++        "],\"dies\":[{\"die\":{\"x\":10,\"y\":20},\"sites\":[\"STD-1\"]}],"
++        "\"execution_groups\":[{\"execution_group_id\":");
++    if (st == OK) st = p9k_buf_append_json_string(doc, execution_group_id);
++    if (st == OK) st = p9k_buf_append_cstr(doc, ",\"mask_signature\":");
++    if (st == OK) st = p9k_buf_append_json_string(doc, mask_signature);
++    if (st == OK) st = p9k_buf_append_cstr(doc, ",\"test_spec_variant_id\":");
++    if (st == OK) st = p9k_buf_append_json_string(doc, variant_id);
++    if (st == OK)
++        st = p9k_buf_append_cstr(doc,
++            ",\"dies\":[{\"die\":{\"x\":10,\"y\":20},\"sites\":[\"STD-1\"]}]}],"
++            "\"test_spec_variants\":[{\"variant_id\":");
++    if (st == OK) st = p9k_buf_append_json_string(doc, variant_id);
++    if (st == OK) st = p9k_buf_append_cstr(doc, ",\"mask_signature\":");
++    if (st == OK) st = p9k_buf_append_json_string(doc, mask_signature);
++    if (st == OK)
++        st = p9k_buf_append_cstr(doc,
++            "}],\"probe\":{\"name\":\"Probe\",\"probe_card\":\"CARD_A\","
++            "\"tester_model\":\"P9000\",\"pad_channel_map\":["
++            "{\"pad\":1,\"channel\":1},{\"pad\":25,\"channel\":80}]},"
++            "\"output_route_seed\":[{\"variant_id\":");
++    if (st == OK) st = p9k_buf_append_json_string(doc, variant_id);
++    if (st == OK) st = p9k_buf_append_cstr(doc, ",\"mask_signature\":");
++    if (st == OK) st = p9k_buf_append_json_string(doc, mask_signature);
++    if (st == OK) st = p9k_buf_append_cstr(doc, ",\"groups\":[");
++    if (st == OK) st = p9k_buf_append_mem(doc, groups->data, groups->len);
++    if (st == OK) st = p9k_buf_append_cstr(doc, "]}]}");
++    if (st != OK) goto nomem;
++    p9k_buf_free(&temp);
++    return OK;
++
++nomem:
++    p9k_buf_free(&temp);
++    return p9k_error(detail, detail_sz, ERR_NOMEM,
++                     "out of memory building p9000_build_input");
++}
++
++status_t prod_p9000_testplan_items_to_build_input(
++    const char *raw,
++    size_t len,
++    const prod_p9000_testplan_items_opts_t *opts,
++    json_doc_t **out,
++    char *detail,
++    size_t detail_sz) {
++    p9k_json_value_t *root = NULL;
++    p9k_json_value_t *items = NULL;
++    p9k_json_value_t *type_catalog = NULL;
++    p9k_buf_t groups = {0};
++    p9k_buf_t document = {0};
++    char **modules = NULL;
++    size_t module_count = 0;
++    size_t group_count = 0;
++    size_t group_index = 0;
++    size_t i;
++    const char *profile_id;
++    const char *variant_id;
++    const char *execution_group_id;
++    const char *mask_signature;
++    const char *flatzone;
++    json_doc_t *parsed = NULL;
++    status_t st;
++
++    p9k_detail_clear(detail, detail_sz);
++    if (!out) return ERR_INVAL;
++    *out = NULL;
++    if (!raw || len == 0U || !opts)
++        return p9k_error(detail, detail_sz, ERR_INVAL,
++                         "raw, len, and opts are required");
++    if (!opts->testplan_name || !opts->lot_id || !opts->partid)
++        return p9k_error(detail, detail_sz, ERR_INVAL,
++                         "opts.testplan_name, opts.lot_id, and opts.partid are required");
++    profile_id = opts->profile_id ? opts->profile_id : "p001";
++    variant_id = opts->variant_id ? opts->variant_id : "v001";
++    execution_group_id = opts->execution_group_id ? opts->execution_group_id : "eg001";
++    mask_signature = opts->mask_signature ? opts->mask_signature : "mask001";
++    flatzone = opts->flatzone ? opts->flatzone : "bottom";
++
++    st = p9k_json_parse(raw, len, &root, detail, detail_sz);
++    if (st != OK) goto done;
++    st = p9k_prepare_items(root, &items, &type_catalog, &group_count,
++                           detail, detail_sz);
++    if (st != OK) goto done;
++    for (i = 0; i < items->u.array.count; i++) {
++        p9k_json_value_t *item = items->u.array.values[i];
++        p9k_json_value_t *outputs = p9k_object_get(item, "outputs");
++        size_t j;
++        int has_enabled = 0;
++        for (j = 0; j < outputs->u.array.count; j++) {
++            p9k_json_value_t *enabled = p9k_object_get(
++                outputs->u.array.values[j], "enabled");
++            if (enabled->u.boolean) {
++                has_enabled = 1;
++                break;
++            }
++        }
++        if (!has_enabled) continue;
++        group_index++;
++        st = p9k_build_group(&groups, group_index, item, type_catalog,
++                             variant_id, &modules, &module_count,
++                             detail, detail_sz);
++        if (st != OK) goto done;
++    }
++    st = p9k_append_envelope(&document, &groups, opts, profile_id, variant_id,
++                             execution_group_id, mask_signature, flatzone,
++                             modules, module_count, detail, detail_sz);
++    if (st != OK) goto done;
++    st = json_parse(document.data, &parsed);
++    if (st != OK) {
++        (void)p9k_error(detail, detail_sz, st,
++                        "generated p9000_build_input is not valid JSON (status=%d)",
++                        (int)st);
++        goto done;
++    }
++    *out = parsed;
++    parsed = NULL;
++    st = OK;
++
++done:
++    if (parsed) (void)json_destroy(parsed);
++    free(modules);
++    p9k_buf_free(&document);
++    p9k_buf_free(&groups);
++    p9k_json_free(root);
++    return st;
++}
++
++status_t prod_p9000_testplan_items_write_tplx(
++    const prod_p9000_artifact_paths_t *paths,
++    const char *raw,
++    size_t len,
++    const prod_p9000_testplan_items_opts_t *opts,
++    char *detail,
++    size_t detail_sz) {
++    json_doc_t *build_input = NULL;
++    status_t st;
++
++    p9k_detail_clear(detail, detail_sz);
++    if (!paths)
++        return p9k_error(detail, detail_sz, ERR_INVAL, "paths is required");
++    st = prod_p9000_testplan_items_to_build_input(raw, len, opts, &build_input,
++                                                  detail, detail_sz);
++    if (st != OK) return st;
++    st = prod_p9000_artifact_write_candidate_tplx_ex(paths, build_input, NULL,
++                                                     detail, detail_sz);
++    (void)json_destroy(build_input);
++    return st;
++}
+diff --git a/tests/functional/run_functional.sh b/tests/functional/run_functional.sh
+index 693f24a8..45587eb5 100755
+--- a/tests/functional/run_functional.sh
++++ b/tests/functional/run_functional.sh
+@@ -269,6 +269,8 @@ for src in "${SCRIPT_DIR}"/test_*.c; do
+             extra_objs="${extra_objs} ${PROD_PLUGIN_DIR}/src/prod_result_outbox.o"
+             extra_objs="${extra_objs} ${PROD_PLUGIN_DIR}/src/p9000_tplx_writer.o"
+             extra_objs="${extra_objs} ${PROD_PLUGIN_DIR}/src/prod_ctx.o"
++            extra_objs="${extra_objs} ${PROD_PLUGIN_DIR}/src/p9000_testplan_items.o"
++            extra_objs="${extra_objs} ${REPO_ROOT}/build/port/http_client.o"
+         elif [[ "${name}" == test_production_p9000_ttt_adapter ]]; then
+             # Existing SP-2 T5/T7 — native TPLX writer + vendor ttt adapter.
+             extra_objs="${extra_objs} ${PROD_PLUGIN_DIR}/src/p9000_ttt_adapter.o"
+diff --git a/tests/functional/test_production_p9000_artifact.c b/tests/functional/test_production_p9000_artifact.c
+index b31a10b7..b077aab9 100644
+--- a/tests/functional/test_production_p9000_artifact.c
++++ b/tests/functional/test_production_p9000_artifact.c
+@@ -33,8 +33,10 @@
+ #define _POSIX_C_SOURCE 200809L
+ #include "cortex_production/prod_ctx.h"
+ #include "cortex_production/prod_p9000.h"
++#include "cortex_production/p9000_testplan_items.h"
+ #include "cortex/port/json.h"
+ #include "cortex/port/status.h"
++#include "cortex/port/string.h"
+ 
+ #include <dirent.h>
+ #include <stdio.h>
+@@ -2944,6 +2946,498 @@ static int test_plan_workload_tgroups_beyond_initial_capacity(void) {
+     return 0;
+ }
+ 
++static const char *TESTPLAN_ITEMS_BUNDLE =
++    "{"
++    "\"schema\":\"testplan_items_bundle/1\","
++    "\"testplan_items\":{\"schema\":\"testplan_items/1\",\"items\":["
++    "{\"item_key\":\"I1\",\"seq\":1,\"module\":\"M1\",\"dut\":\"D1\","
++    "\"group\":\"NOM\",\"dut_type\":\"FET\",\"meas_code\":\"VT\","
++    "\"sdk_algorithm\":\"ALG_VT\",\"outputs\":["
++    "{\"code\":\"VTLIN\","
++    "\"name\":\"D1~VTLIN_NOM\",\"source_key\":\"SRC_VTLIN\","
++    "\"enabled\":true},"
++    "{\"code\":\"VTSAT\","
++    "\"name\":\"D1~VTSAT_NOM\",\"source_key\":\"SRC_VTSAT\","
++    "\"enabled\":true}],"
++    "\"resolved_values\":{\"D\":1,\"VD\":0.05,\"N\":7,\"MODE\":\"LIN\"}},"
++    "{\"item_key\":\"I2\",\"seq\":2,\"module\":\"M1\",\"dut\":\"D2\","
++    "\"group\":\"DEFAULT\",\"dut_type\":\"FET\",\"meas_code\":\"VT\","
++    "\"sdk_algorithm\":\"ALG_VT\",\"outputs\":["
++    "{\"code\":\"VTLIN\","
++    "\"name\":\"D2~VTLIN\",\"source_key\":\"SRC_D2_VTLIN\","
++    "\"enabled\":true}],"
++    "\"resolved_values\":{\"D\":2,\"VD\":0.1,\"N\":8,\"MODE\":\"SAT\"}},"
++    "{\"item_key\":\"I3\",\"seq\":3,\"module\":\"M1\",\"dut\":\"D1\","
++    "\"group\":\"NOM\",\"dut_type\":\"FET\",\"meas_code\":\"VT\","
++    "\"sdk_algorithm\":\"ALG_VT\",\"outputs\":["
++    "{\"code\":\"VTGM\","
++    "\"name\":\"D1~VTGM_NOM\",\"source_key\":\"SRC_VTGM\","
++    "\"enabled\":true}],"
++    "\"resolved_values\":{\"D\":3,\"VD\":0.2,\"N\":9,\"MODE\":\"GM\"}}]},"
++    "\"type_catalog\":{\"schema\":\"type_catalog/1\",\"types\":{"
++    "\"FET\":{\"measurements\":{\"VT\":{"
++    "\"sdk_algorithm\":\"ALG_VT\",\"pin_keys\":[\"D\"],"
++    "\"params\":{\"VD\":{\"type\":\"REAL\"},"
++    "\"N\":{\"type\":\"INTEGER\"},\"MODE\":{\"type\":\"STRING\"}}"
++    "}}}}}}";
++
++static prod_p9000_testplan_items_opts_t testplan_items_opts(void) {
++    prod_p9000_testplan_items_opts_t opts;
++    memset(&opts, 0, sizeof(opts));
++    opts.run_id = RUN_ID;
++    opts.lot_id = "LOT_ITEMS";
++    opts.partid = "PART_ITEMS";
++    opts.profile_id = "p001";
++    opts.wafer_slot = 9;
++    opts.testplan_name = "ITEMS_TP";
++    return opts;
++}
++
++static int setup_testplan_items_paths(prod_p9000_artifact_paths_t *paths) {
++    prod_ctx_t ctx;
++    ASSERT(setup_dir() == 0, "setup testplan_items artifact directory");
++    memset(&ctx, 0, sizeof(ctx));
++    snprintf(ctx.artifacts_dir, sizeof(ctx.artifacts_dir), "%s", g_dir);
++    ASSERT(prod_p9000_artifact_compose_paths(&ctx, RUN_ID, "p001", 9,
++                                             paths) == OK,
++           "compose testplan_items artifact paths");
++    return 0;
++}
++
++static char *disable_testplan_outputs(const char *raw,
++                                      const char *const *source_keys,
++                                      size_t source_key_count) {
++    size_t len = strlen(raw);
++    char *current = malloc(len + 1U);
++    if (!current) return NULL;
++    memcpy(current, raw, len + 1U);
++
++    for (size_t i = 0U; i < source_key_count; i++) {
++        char needle[192];
++        char replacement[192];
++        int n = snprintf(needle, sizeof(needle),
++                         "\"source_key\":\"%s\",\"enabled\":true",
++                         source_keys[i]);
++        if (n < 0 || (size_t)n >= sizeof(needle)) {
++            free(current);
++            return NULL;
++        }
++        n = snprintf(replacement, sizeof(replacement),
++                     "\"source_key\":\"%s\",\"enabled\":false",
++                     source_keys[i]);
++        if (n < 0 || (size_t)n >= sizeof(replacement)) {
++            free(current);
++            return NULL;
++        }
++        char *next = replace_once(current, needle, replacement);
++        free(current);
++        if (!next) return NULL;
++        current = next;
++    }
++    return current;
++}
++
++static int testplan_items_mutation_is_rejected(const char *needle,
++                                                const char *replacement) {
++    char *raw = replace_once(TESTPLAN_ITEMS_BUNDLE, needle, replacement);
++    if (!raw) return 0;
++    prod_p9000_testplan_items_opts_t opts = testplan_items_opts();
++    json_doc_t *doc = NULL;
++    char detail[512];
++    status_t st = prod_p9000_testplan_items_to_build_input(
++        raw, strlen(raw), &opts, &doc, detail, sizeof(detail));
++    int rejected = st != OK && doc == NULL;
++    if (doc) json_destroy(doc);
++    free(raw);
++    return rejected;
++}
++
++static int test_testplan_items_success_and_tplx_types(void) {
++    prod_p9000_artifact_paths_t paths;
++    ASSERT(setup_testplan_items_paths(&paths) == 0, "setup success paths");
++    prod_p9000_testplan_items_opts_t opts = testplan_items_opts();
++    json_doc_t *doc = NULL;
++    char detail[512];
++    status_t st = prod_p9000_testplan_items_to_build_input(
++        TESTPLAN_ITEMS_BUNDLE, strlen(TESTPLAN_ITEMS_BUNDLE), &opts, &doc,
++        detail, sizeof(detail));
++    int converted = st == OK && doc != NULL;
++    if (st != OK)
++        fprintf(stderr, "  testplan_items detail: st=%d %s\n", (int)st, detail);
++    if (doc) json_destroy(doc);
++    ASSERT(converted, "testplan_items bundle converts to build input");
++
++    st = prod_p9000_testplan_items_write_tplx(
++        &paths, TESTPLAN_ITEMS_BUNDLE, strlen(TESTPLAN_ITEMS_BUNDLE),
++        &opts, detail, sizeof(detail));
++    if (st != OK)
++        fprintf(stderr, "  testplan_items detail: st=%d %s\n", (int)st, detail);
++    ASSERT(st == OK, "testplan_items bundle writes candidate tplx");
++    ASSERT(file_exists(paths.candidate_tplx_path),
++           "testplan_items candidate tplx exists");
++    char *body = slurp(paths.candidate_tplx_path);
++    ASSERT(body != NULL, "testplan_items candidate tplx is readable");
++    ASSERT(strstr(body, "`T1__D1~VTLIN_NOM`") != NULL &&
++               strstr(body, "`T1__D1~VTSAT_NOM`") != NULL &&
++               strstr(body, "`T1__D2~VTLIN`") != NULL &&
++               strstr(body, "`T1__D1~VTGM_NOM`") != NULL,
++           "candidate contains Test-scoped converted output names");
++    ASSERT(strstr(body, "VD=0.05") != NULL && strstr(body, "N=7") != NULL &&
++               strstr(body, "MODE=\"LIN\"") != NULL,
++           "candidate renders REAL, INTEGER, and STRING argument types");
++    ASSERT(strstr(body, "VD=\"0.05\"") == NULL &&
++               strstr(body, "N=\"7\"") == NULL,
++           "numeric converted arguments are not quoted");
++    free(body);
++    teardown_dir();
++    return 0;
++}
++
++static int test_testplan_items_one_output_disabled(void) {
++    const char *disabled[] = {"SRC_VTSAT"};
++    char *raw = disable_testplan_outputs(TESTPLAN_ITEMS_BUNDLE, disabled, 1U);
++    ASSERT(raw != NULL, "disable one testplan_items output");
++    prod_p9000_artifact_paths_t paths;
++    ASSERT(setup_testplan_items_paths(&paths) == 0, "setup one-disabled paths");
++    prod_p9000_testplan_items_opts_t opts = testplan_items_opts();
++    char detail[512];
++    status_t st = prod_p9000_testplan_items_write_tplx(
++        &paths, raw, strlen(raw), &opts, detail, sizeof(detail));
++    free(raw);
++    if (st != OK)
++        fprintf(stderr, "  testplan_items detail: st=%d %s\n", (int)st, detail);
++    ASSERT(st == OK, "bundle with one disabled output writes tplx");
++    char *body = slurp(paths.candidate_tplx_path);
++    ASSERT(body != NULL, "one-disabled candidate tplx is readable");
++    ASSERT(strstr(body, "T1__D1~VTSAT_NOM") == NULL &&
++               strstr(body, "T1__D1~VTLIN_NOM") != NULL &&
++               strstr(body, "T1__D2~VTLIN") != NULL &&
++               strstr(body, "T1__D1~VTGM_NOM") != NULL,
++           "disabled output is absent while sibling outputs remain");
++    free(body);
++    teardown_dir();
++    return 0;
++}
++
++static int test_testplan_items_middle_item_disabled(void) {
++    const char *disabled[] = {"SRC_D2_VTLIN"};
++    char *raw = disable_testplan_outputs(TESTPLAN_ITEMS_BUNDLE, disabled, 1U);
++    ASSERT(raw != NULL, "disable middle testplan_items item");
++    prod_p9000_artifact_paths_t paths;
++    ASSERT(setup_testplan_items_paths(&paths) == 0,
++           "setup middle-disabled paths");
++    prod_p9000_testplan_items_opts_t opts = testplan_items_opts();
++    char detail[512];
++    status_t st = prod_p9000_testplan_items_write_tplx(
++        &paths, raw, strlen(raw), &opts, detail, sizeof(detail));
++    free(raw);
++    if (st != OK)
++        fprintf(stderr, "  testplan_items detail: st=%d %s\n", (int)st, detail);
++    ASSERT(st == OK, "bundle with disabled middle item writes tplx");
++    char *body = slurp(paths.candidate_tplx_path);
++    ASSERT(body != NULL, "middle-disabled candidate tplx is readable");
++    ASSERT(count_substr(body, "token=\"") == 2,
++           "disabled middle item leaves two test rows");
++    ASSERT(strstr(body, ".c0001") != NULL && strstr(body, ".c0002") != NULL &&
++               strstr(body, ".c0003") == NULL,
++           "test tokens stay contiguous after disabled middle item");
++    free(body);
++    teardown_dir();
++    return 0;
++}
++
++static int test_testplan_items_all_outputs_disabled(void) {
++    const char *disabled[] = {
++        "SRC_VTLIN", "SRC_VTSAT", "SRC_D2_VTLIN", "SRC_VTGM"
++    };
++    char *raw = disable_testplan_outputs(TESTPLAN_ITEMS_BUNDLE, disabled, 4U);
++    ASSERT(raw != NULL, "disable every testplan_items output");
++    prod_p9000_artifact_paths_t paths;
++    ASSERT(setup_testplan_items_paths(&paths) == 0,
++           "setup all-disabled paths");
++    prod_p9000_testplan_items_opts_t opts = testplan_items_opts();
++    char detail[512];
++    status_t st = prod_p9000_testplan_items_write_tplx(
++        &paths, raw, strlen(raw), &opts, detail, sizeof(detail));
++    free(raw);
++    ASSERT(st == ERR_INVAL, "all-disabled bundle returns ERR_INVAL");
++    ASSERT(strstr(detail, "no enabled outputs: nothing to export") != NULL,
++           "all-disabled detail explains that nothing can be exported");
++    ASSERT(!file_exists(paths.candidate_tplx_path),
++           "all-disabled bundle does not create candidate tplx");
++    teardown_dir();
++    return 0;
++}
++
++static int test_testplan_items_validation_errors(void) {
++    ASSERT(testplan_items_mutation_is_rejected(
++               "\"name\":\"D1~VTLIN_NOM\"", "\"name\":\"BAD_NAME\""),
++           "output name rule violation is rejected");
++    ASSERT(testplan_items_mutation_is_rejected(
++               "\"item_key\":\"I1\",\"seq\":1,\"module\":\"M1\",\"dut\":\"D1\"",
++               "\"item_key\":\"I1\",\"seq\":1,\"module\":\"M1\",\"dut\":\"D~1\""),
++           "tilde in item dut is rejected");
++    ASSERT(testplan_items_mutation_is_rejected(
++               "\"enabled\":true", "\"enabled\":\"true\""),
++           "string enabled value is rejected");
++    ASSERT(testplan_items_mutation_is_rejected(
++               "\"meas_code\":\"VT\"", "\"meas_code\":\"MISSING\""),
++           "missing catalog measurement is rejected");
++    ASSERT(testplan_items_mutation_is_rejected("\"D\":1,", ""),
++           "missing resolved pin value is rejected");
++    ASSERT(testplan_items_mutation_is_rejected(
++               "\"seq\":2", "\"seq\":0"),
++           "decreasing item seq is rejected");
++    return 0;
++}
++
++static int test_testplan_items_duplicate_output_name_accepted(void) {
++    char *raw = replace_once(
++        TESTPLAN_ITEMS_BUNDLE,
++        "\"code\":\"VTGM\",\"name\":\"D1~VTGM_NOM\"",
++        "\"code\":\"VTLIN\",\"name\":\"D1~VTLIN_NOM\"");
++    ASSERT(raw != NULL, "make duplicate testplan_items output name");
++    prod_p9000_testplan_items_opts_t opts = testplan_items_opts();
++    json_doc_t *doc = NULL;
++    char detail[512];
++    status_t st = prod_p9000_testplan_items_to_build_input(
++        raw, strlen(raw), &opts, &doc, detail, sizeof(detail));
++    free(raw);
++    int accepted = st == OK && doc != NULL;
++    if (st != OK)
++        fprintf(stderr, "  testplan_items detail: st=%d %s\n", (int)st, detail);
++    if (doc) json_destroy(doc);
++    ASSERT(accepted, "duplicate output name within bundle is accepted");
++    return 0;
++}
++
++static int test_testplan_items_string_expression_is_verbatim(void) {
++    char *raw = replace_once(TESTPLAN_ITEMS_BUNDLE, "\"MODE\":\"LIN\"",
++                             "\"MODE\":\"'ITEM_Z' + 1\"");
++    ASSERT(raw != NULL, "make STRING expression testplan_items bundle");
++    prod_p9000_artifact_paths_t paths;
++    ASSERT(setup_testplan_items_paths(&paths) == 0,
++           "setup STRING expression paths");
++    prod_p9000_testplan_items_opts_t opts = testplan_items_opts();
++    char detail[512];
++    status_t st = prod_p9000_testplan_items_write_tplx(
++        &paths, raw, strlen(raw), &opts, detail, sizeof(detail));
++    free(raw);
++    if (st != OK)
++        fprintf(stderr, "  testplan_items detail: st=%d %s\n", (int)st, detail);
++    ASSERT(st == OK, "STRING expression bundle writes tplx");
++    char *body = slurp(paths.candidate_tplx_path);
++    ASSERT(body != NULL, "STRING expression candidate tplx is readable");
++    ASSERT(strstr(body, "MODE='ITEM_Z' + 1") != NULL &&
++               strstr(body, "MODE=\"'ITEM_Z' + 1\"") == NULL,
++           "leading-apostrophe STRING expression remains verbatim");
++    free(body);
++    teardown_dir();
++    return 0;
++}
++
++static status_t testplan_items_fake_get(const char *url, int timeout_ms,
++                                        string_t **out_body, void *udata) {
++    int *calls = udata;
++    (void)url;
++    (void)timeout_ms;
++    if (calls) (*calls)++;
++    return string_create_from_cstr(NULL, "abc", out_body);
++}
++
++static int test_testplan_items_fetch_with_fake_get(void) {
++    static const char *ABC_SHA =
++        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
++    static const char *ZERO_SHA =
++        "0000000000000000000000000000000000000000000000000000000000000000";
++    static const char *SYNAPSE_URL =
++        "http://127.0.0.1:1/api/v1/synapse/query/production";
++    char uri[256];
++    char ref[1024];
++    char detail[512];
++    char *raw = NULL;
++    size_t out_len = 0U;
++    int get_calls = 0;
++
++    snprintf(uri, sizeof(uri), "/api/v1/synapse/artifacts/testplan-items/%s",
++             ABC_SHA);
++    snprintf(ref, sizeof(ref),
++             "{\"uri\":\"%s\",\"encoding\":\"identity\",\"sha256\":\"%s\"}",
++             uri, ABC_SHA);
++    status_t st = prod_p9000_testplan_items_fetch(
++        SYNAPSE_URL, ref, testplan_items_fake_get, &get_calls, &raw, &out_len,
++        detail, sizeof(detail));
++    int fetched = st == OK && out_len == 3U && raw != NULL &&
++                  memcmp(raw, "abc", 3U) == 0;
++    free(raw);
++    raw = NULL;
++    ASSERT(fetched, "fetch returns bytes matching the referenced sha256");
++
++    snprintf(uri, sizeof(uri), "/api/v1/synapse/artifacts/testplan-items/%s",
++             ZERO_SHA);
++    snprintf(ref, sizeof(ref),
++             "{\"uri\":\"%s\",\"encoding\":\"identity\",\"sha256\":\"%s\"}",
++             uri, ZERO_SHA);
++    st = prod_p9000_testplan_items_fetch(
++        SYNAPSE_URL, ref, testplan_items_fake_get, &get_calls, &raw, &out_len,
++        detail, sizeof(detail));
++    int mismatch_rejected = st == ERR_INVAL && raw == NULL;
++    free(raw);
++    raw = NULL;
++    ASSERT(mismatch_rejected, "fetch rejects a sha256 mismatch");
++
++    snprintf(uri, sizeof(uri), "/api/v1/synapse/artifacts/testplan-items/%s",
++             ABC_SHA);
++    snprintf(ref, sizeof(ref),
++             "{\"uri\":\"%s\",\"encoding\":\"zstd\",\"sha256\":\"%s\"}",
++             uri, ABC_SHA);
++    st = prod_p9000_testplan_items_fetch(
++        SYNAPSE_URL, ref, testplan_items_fake_get, &get_calls, &raw, &out_len,
++        detail, sizeof(detail));
++    int encoding_rejected = st == ERR_UNSUPPORTED && raw == NULL;
++    free(raw);
++    raw = NULL;
++    ASSERT(encoding_rejected, "fetch rejects unsupported zstd encoding");
++
++    snprintf(uri, sizeof(uri), "/api/v1/synapse/artifacts/../%s", ABC_SHA);
++    snprintf(ref, sizeof(ref),
++             "{\"uri\":\"%s\",\"encoding\":\"identity\",\"sha256\":\"%s\"}",
++             uri, ABC_SHA);
++    st = prod_p9000_testplan_items_fetch(
++        SYNAPSE_URL, ref, testplan_items_fake_get, &get_calls, &raw, &out_len,
++        detail, sizeof(detail));
++    int traversal_rejected = st != OK && raw == NULL;
++    free(raw);
++    ASSERT(traversal_rejected, "fetch rejects an artifact uri containing '..'");
++    ASSERT(get_calls == 2, "fake GET runs only for resolvable identity refs");
++    return 0;
++}
++
++static int test_testplan_items_http_verify_cases(void) {
++    const char *synapse_url = getenv("TESTPLAN_REF_SYNAPSE_URL");
++    const char *case_dir = getenv("TESTPLAN_REF_CASE_DIR");
++    if (!synapse_url || synapse_url[0] == '\0' ||
++        !case_dir || case_dir[0] == '\0')
++        return 0;
++
++    static const char ref_suffix[] = ".ref.json";
++    static const char output_suffix[] = ".cortex.tplx";
++    const size_t ref_suffix_len = sizeof(ref_suffix) - 1U;
++    DIR *dir = opendir(case_dir);
++    ASSERT(dir != NULL, "open TESTPLAN_REF_CASE_DIR");
++
++    char **cases = NULL;
++    size_t case_count = 0U;
++    size_t capacity = 0U;
++    struct dirent *entry = NULL;
++    while ((entry = readdir(dir)) != NULL) {
++        size_t name_len = strlen(entry->d_name);
++        if (name_len <= ref_suffix_len ||
++            strcmp(entry->d_name + name_len - ref_suffix_len, ref_suffix) != 0)
++            continue;
++
++        size_t path_size = strlen(case_dir) + name_len + 2U;
++        char *path = malloc(path_size);
++        ASSERT(path != NULL, "allocate ref case path");
++        snprintf(path, path_size, "%s/%s", case_dir, entry->d_name);
++        int regular = file_exists(path);
++        free(path);
++        if (!regular) continue;
++
++        if (case_count == capacity) {
++            size_t next_capacity = capacity ? capacity * 2U : 8U;
++            char **grown = realloc(cases, next_capacity * sizeof(*cases));
++            ASSERT(grown != NULL, "grow ref case list");
++            cases = grown;
++            capacity = next_capacity;
++        }
++        cases[case_count] = malloc(name_len + 1U);
++        ASSERT(cases[case_count] != NULL, "copy ref case filename");
++        memcpy(cases[case_count], entry->d_name, name_len + 1U);
++        case_count++;
++    }
++    closedir(dir);
++
++    for (size_t i = 1U; i < case_count; i++) {
++        char *name = cases[i];
++        size_t j = i;
++        while (j > 0U && strcmp(cases[j - 1U], name) > 0) {
++            cases[j] = cases[j - 1U];
++            j--;
++        }
++        cases[j] = name;
++    }
++    ASSERT(case_count > 0U,
++           "no *.ref.json cases found in TESTPLAN_REF_CASE_DIR");
++
++    for (size_t i = 0U; i < case_count; i++) {
++        size_t filename_len = strlen(cases[i]);
++        size_t case_name_len = filename_len - ref_suffix_len;
++        char *case_name = malloc(case_name_len + 1U);
++        ASSERT(case_name != NULL, "allocate ref case name");
++        memcpy(case_name, cases[i], case_name_len);
++        case_name[case_name_len] = '\0';
++
++        size_t ref_path_size = strlen(case_dir) + filename_len + 2U;
++        char *ref_path = malloc(ref_path_size);
++        ASSERT(ref_path != NULL, "allocate ref JSON path");
++        snprintf(ref_path, ref_path_size, "%s/%s", case_dir, cases[i]);
++        char *ref_json = slurp(ref_path);
++        free(ref_path);
++        ASSERT(ref_json != NULL, "read ref JSON case");
++
++        char *raw = NULL;
++        size_t raw_len = 0U;
++        char detail[512];
++        status_t st = prod_p9000_testplan_items_fetch(
++            synapse_url, ref_json, NULL, NULL, &raw, &raw_len,
++            detail, sizeof(detail));
++        free(ref_json);
++        if (st != OK || !raw)
++            fprintf(stderr, "  testplan_items HTTP fetch detail: st=%d %s\n",
++                    (int)st, detail);
++        ASSERT(st == OK && raw != NULL, "fetch ref case over HTTP");
++
++        prod_p9000_artifact_paths_t paths;
++        ASSERT(setup_testplan_items_paths(&paths) == 0,
++               "setup HTTP verification paths");
++        prod_p9000_testplan_items_opts_t opts = testplan_items_opts();
++        opts.testplan_name = case_name;
++        st = prod_p9000_testplan_items_write_tplx(
++            &paths, raw, raw_len, &opts, detail, sizeof(detail));
++        free(raw);
++        if (st != OK)
++            fprintf(stderr, "  testplan_items HTTP write detail: st=%d %s\n",
++                    (int)st, detail);
++        ASSERT(st == OK, "write candidate tplx for HTTP ref case");
++
++        char *tplx = slurp(paths.candidate_tplx_path);
++        ASSERT(tplx != NULL, "read candidate tplx for HTTP ref case");
++        size_t tplx_len = strlen(tplx);
++        size_t output_path_size = strlen(case_dir) + case_name_len +
++                                  sizeof(output_suffix) + 1U;
++        char *output_path = malloc(output_path_size);
++        ASSERT(output_path != NULL, "allocate verified tplx output path");
++        snprintf(output_path, output_path_size, "%s/%s%s",
++                 case_dir, case_name, output_suffix);
++        FILE *out = fopen(output_path, "wb");
++        ASSERT(out != NULL, "open verified tplx output");
++        size_t written = fwrite(tplx, 1U, tplx_len, out);
++        int close_result = fclose(out);
++        ASSERT(written == tplx_len && close_result == 0,
++               "copy candidate tplx to case output");
++
++        free(output_path);
++        free(tplx);
++        free(case_name);
++        teardown_dir();
++    }
++
++    for (size_t i = 0U; i < case_count; i++) free(cases[i]);
++    free(cases);
++    return 0;
++}
++
+ int main(void) {
+     int failed = 0;
+     failed += test_layout_and_candidate();
+@@ -2976,6 +3470,15 @@ int main(void) {
+     failed += test_50_output_fixture_parses_and_validates();
+     failed += test_108_output_fixture_parses_and_validates();
+     failed += test_plan_workload_tgroups_beyond_initial_capacity();
++    failed += test_testplan_items_success_and_tplx_types();
++    failed += test_testplan_items_one_output_disabled();
++    failed += test_testplan_items_middle_item_disabled();
++    failed += test_testplan_items_all_outputs_disabled();
++    failed += test_testplan_items_validation_errors();
++    failed += test_testplan_items_duplicate_output_name_accepted();
++    failed += test_testplan_items_string_expression_is_verbatim();
++    failed += test_testplan_items_fetch_with_fake_get();
++    failed += test_testplan_items_http_verify_cases();
+     if (failed == 0) {
+         printf("test_production_p9000_artifact: %d/%d assertions passed\n",
+                tests_pass, tests_run);
