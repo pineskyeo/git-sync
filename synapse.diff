@@ -1,0 +1,4237 @@
+diff --git a/cmd/synapsed/main.go b/cmd/synapsed/main.go
+index e0c356d9..4e39cdb6 100644
+--- a/cmd/synapsed/main.go
++++ b/cmd/synapsed/main.go
+@@ -62,6 +62,7 @@ import (
+ 	rootconvert "github.com/pinesky/synapse/internal/rootds/convert"
+ 	rootserve "github.com/pinesky/synapse/internal/rootds/serve"
+ 	"github.com/pinesky/synapse/internal/scanner/replan"
++	"github.com/pinesky/synapse/internal/testplanitems"
+ 	"github.com/pinesky/synapse/internal/wafer"
+ 	"github.com/pinesky/synapse/internal/waferstatus"
+ 	"github.com/pinesky/synapse/internal/wpif"
+@@ -397,6 +398,10 @@ type wireBundle struct {
+ 
+ // wire builds the dependencies for the configured mode.
+ func wire(cfg *config.Config) (*wireBundle, error) {
++	tpStore, tpSrc, err := buildTestplanItems(cfg)
++	if err != nil {
++		return nil, fmt.Errorf("testplan items: %w", err)
++	}
+ 	switch cfg.Mode {
+ 	case config.ModeFixture:
+ 		adapter := fixture.New(cfg.Fixtures.Root)
+@@ -456,6 +461,9 @@ func wire(cfg *config.Config) (*wireBundle, error) {
+ 		if p9000Registry != nil {
+ 			router = router.WithP9000Registry(p9000Registry)
+ 		}
++		if tpStore != nil {
++			router = router.WithTestplanItems(tpStore)
++		}
+ 		// fixture mode is cortex-client harness plus local console
+ 		// smoke. Mutating wafer callbacks + admin replan + the replan
+ 		// worker pool are out of scope. /metrics endpoint still exposed
+@@ -759,6 +767,7 @@ func wire(cfg *config.Config) (*wireBundle, error) {
+ 			ledger.WithDcopResolver(ledgerDcop),
+ 			ledger.WithArtifactStore(artifactStore),
+ 			ledger.WithP9000Registry(p9000Registry),
++			ledger.WithTestplanItems(tpSrc, cfg.TestplanItems.Required),
+ 			ledger.WithContextCache(ctxCache),
+ 			ledger.WithRetestLimitRoot(contextSourcePath(cfg, contextpkg.SourceRetestLimit)),
+ 			ledger.WithRetestLimitSource(retestSource),
+@@ -855,6 +864,7 @@ func wire(cfg *config.Config) (*wireBundle, error) {
+ 				WithAdminRead(adminReadSvc).
+ 				WithArtifactRead(artifactReadSvc).
+ 				WithP9000Registry(p9000Registry).
++				WithTestplanItems(tpStore).
+ 				WithP9000Authoring(p9000Authoring).
+ 				WithP9000MeasurementBlueprints(p9000MeasurementBlueprints).
+ 				WithSourceRefresh(admin.NewSourceRefresh(svc, refSvc, nil)).
+@@ -1091,6 +1101,22 @@ func buildArtifactStore(cfg *config.Config) (*artifact.Store, error) {
+ 	return artifact.New(cfg.Artifacts.RootPath)
+ }
+ 
++func buildTestplanItems(cfg *config.Config) (*testplanitems.Store, *testplanitems.Source, error) {
++	if !cfg.TestplanItems.Enabled {
++		return nil, nil, nil
++	}
++	storeRoot := cfg.TestplanItems.StoreRoot
++	if storeRoot == "" {
++		storeRoot = cfg.Artifacts.RootPath
++	}
++	if storeRoot == "" {
++		return nil, nil, errors.New("testplan_items.store_root and artifacts.root_path are both empty")
++	}
++	store := testplanitems.New(storeRoot)
++	src := testplanitems.NewSource(cfg.TestplanItems.Root, cfg.TestplanItems.FileName, store)
++	return store, src, nil
++}
++
+ func buildP9000Authoring(cfg *config.Config) *p9000authoring.Service {
+ 	if cfg == nil || cfg.P9000.AuthoringRegistryPath == "" {
+ 		return nil
+diff --git a/cmd/synapsed/testplan_items_wire_test.go b/cmd/synapsed/testplan_items_wire_test.go
+new file mode 100644
+index 00000000..9fb052f4
+--- /dev/null
++++ b/cmd/synapsed/testplan_items_wire_test.go
+@@ -0,0 +1,154 @@
++package main
++
++import (
++	"bytes"
++	"encoding/json"
++	"net/http"
++	"net/http/httptest"
++	"os"
++	"path/filepath"
++	"strings"
++	"testing"
++
++	"github.com/pinesky/synapse/internal/config"
++	"github.com/pinesky/synapse/internal/query"
++	"github.com/pinesky/synapse/internal/testplanitems"
++)
++
++func TestWireFixtureTestplanItemsDisabled(t *testing.T) {
++	bundle, err := wire(testplanItemsFixtureConfig(t))
++	if err != nil {
++		t.Fatalf("wire fixture: %v", err)
++	}
++
++	token := strings.Repeat("0", 64)
++	req := httptest.NewRequest(http.MethodGet, testplanitems.ArtifactURIPrefix+token, nil)
++	rec := httptest.NewRecorder()
++	bundle.handler.ServeHTTP(rec, req)
++
++	if rec.Code != http.StatusServiceUnavailable {
++		t.Fatalf("status=%d body=%s; want disabled testplan items route to return 503", rec.Code, rec.Body.String())
++	}
++}
++
++func TestWireFixtureTestplanItemsStoreAndRead(t *testing.T) {
++	cfg := testplanItemsFixtureConfig(t)
++	cfg.TestplanItems = config.TestplanItemsConfig{
++		Enabled:   true,
++		Root:      t.TempDir(),
++		FileName:  "testplan_items.json",
++		StoreRoot: t.TempDir(),
++	}
++	bundle, err := wire(cfg)
++	if err != nil {
++		t.Fatalf("wire fixture: %v", err)
++	}
++
++	golden, err := os.ReadFile(filepath.Join("..", "..", "internal", "testplanitems", "testdata", "golden_bundle.json"))
++	if err != nil {
++		t.Fatalf("read golden bundle: %v", err)
++	}
++	req := httptest.NewRequest(http.MethodPost, "/api/v1/synapse/admin/testplan-items", bytes.NewReader(golden))
++	rec := httptest.NewRecorder()
++	bundle.handler.ServeHTTP(rec, req)
++	if rec.Code != http.StatusCreated {
++		t.Fatalf("POST status=%d body=%s", rec.Code, rec.Body.String())
++	}
++
++	var created struct {
++		Ref query.RegistryArtifactRef `json:"testplan_items_ref"`
++	}
++	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
++		t.Fatalf("decode POST response: %v", err)
++	}
++	if !testplanitems.ValidSHA(created.Ref.SHA256) {
++		t.Fatalf("sha256=%q", created.Ref.SHA256)
++	}
++
++	req = httptest.NewRequest(http.MethodGet, testplanitems.ArtifactURIPrefix+created.Ref.SHA256, nil)
++	rec = httptest.NewRecorder()
++	bundle.handler.ServeHTTP(rec, req)
++	if rec.Code != http.StatusOK {
++		t.Fatalf("GET status=%d body=%s", rec.Code, rec.Body.String())
++	}
++	var compact bytes.Buffer
++	if err := json.Compact(&compact, golden); err != nil {
++		t.Fatalf("compact golden bundle: %v", err)
++	}
++	if !bytes.Equal(rec.Body.Bytes(), compact.Bytes()) {
++		t.Errorf("GET body does not equal compacted golden bundle")
++	}
++}
++
++func TestBuildTestplanItemsDisabled(t *testing.T) {
++	store, src, err := buildTestplanItems(&config.Config{})
++	if err != nil {
++		t.Fatalf("buildTestplanItems: %v", err)
++	}
++	if store != nil || src != nil {
++		t.Fatalf("store=%v source=%v; want both nil", store, src)
++	}
++}
++
++func TestBuildTestplanItemsRequiresStoreRoot(t *testing.T) {
++	_, _, err := buildTestplanItems(&config.Config{
++		TestplanItems: config.TestplanItemsConfig{
++			Enabled:  true,
++			Root:     t.TempDir(),
++			FileName: "testplan_items.json",
++		},
++	})
++	if err == nil {
++		t.Fatal("buildTestplanItems returned nil error")
++	}
++	if !strings.Contains(err.Error(), "testplan_items.store_root") || !strings.Contains(err.Error(), "artifacts.root_path") {
++		t.Fatalf("error=%q; want both store root config names", err)
++	}
++}
++
++func TestBuildTestplanItemsExplicitStoreRoot(t *testing.T) {
++	store, src, err := buildTestplanItems(&config.Config{
++		TestplanItems: config.TestplanItemsConfig{
++			Enabled:   true,
++			Root:      t.TempDir(),
++			FileName:  "testplan_items.json",
++			StoreRoot: t.TempDir(),
++		},
++	})
++	if err != nil {
++		t.Fatalf("buildTestplanItems: %v", err)
++	}
++	if store == nil || src == nil {
++		t.Fatalf("store=%v source=%v; want both non-nil", store, src)
++	}
++}
++
++func TestBuildTestplanItemsArtifactsRootFallback(t *testing.T) {
++	store, src, err := buildTestplanItems(&config.Config{
++		Artifacts: config.ArtifactsConfig{RootPath: t.TempDir()},
++		TestplanItems: config.TestplanItemsConfig{
++			Enabled:  true,
++			Root:     t.TempDir(),
++			FileName: "testplan_items.json",
++		},
++	})
++	if err != nil {
++		t.Fatalf("buildTestplanItems: %v", err)
++	}
++	if store == nil || src == nil {
++		t.Fatalf("store=%v source=%v; want both non-nil", store, src)
++	}
++}
++
++func testplanItemsFixtureConfig(t *testing.T) *config.Config {
++	t.Helper()
++	return &config.Config{
++		Mode: config.ModeFixture,
++		Server: config.ServerConfig{
++			Addr: "127.0.0.1:0",
++		},
++		Fixtures: config.FixturesConfig{
++			Root: t.TempDir(),
++		},
++	}
++}
+diff --git a/cmd/testplan-items-serve/main.go b/cmd/testplan-items-serve/main.go
+new file mode 100644
+index 00000000..951f8f09
+--- /dev/null
++++ b/cmd/testplan-items-serve/main.go
+@@ -0,0 +1,42 @@
++package main
++
++import (
++	"flag"
++	"log"
++	"net"
++	"net/http"
++	"os"
++	"time"
++
++	"github.com/pinesky/synapse/internal/httpapi"
++	"github.com/pinesky/synapse/internal/testplanitems"
++)
++
++func main() {
++	addr := flag.String("addr", "127.0.0.1:18089", "local HTTP listen address")
++	root := flag.String("root", "", "testplan items storage root (required)")
++	flag.Parse()
++
++	host, port, err := net.SplitHostPort(*addr)
++	if err != nil || host != "127.0.0.1" || port == "" {
++		log.Printf("invalid --addr %q: must be 127.0.0.1:<port>", *addr)
++		os.Exit(2)
++	}
++	if *root == "" {
++		log.Print("--root is required and must not be empty")
++		os.Exit(2)
++	}
++	if err := os.MkdirAll(*root, 0o750); err != nil {
++		log.Fatalf("create storage root: %v", err)
++	}
++
++	handler := httpapi.NewRouter(nil, nil, nil, nil, nil).
++		WithTestplanItems(testplanitems.New(*root))
++	server := &http.Server{
++		Addr:              *addr,
++		Handler:           handler,
++		ReadHeaderTimeout: 10 * time.Second,
++	}
++	log.Printf("testplan items server listening on %s", *addr)
++	log.Fatal(server.ListenAndServe())
++}
+diff --git a/configs/oracle.toml.example b/configs/oracle.toml.example
+index ae1e03ed..8ed35f4f 100644
+--- a/configs/oracle.toml.example
++++ b/configs/oracle.toml.example
+@@ -220,6 +220,29 @@ root = "/var/lib/synapse/wafer-status"
+ # 음수는 기동 시 거절한다 — 실수로 무제한 재측정이 되는 걸 막는 상한이다.
+ max_attempts = 1
+ 
++[testplan_items]
++# testplan 이 최종 testplan item bundle 파일을 이 root 아래에 떨군다.
++# 기본 꺼짐. 켜기 전에 testplan 의 파일 배치와 synapsed 읽기 권한을 맞춘다.
++enabled = false
++
++# 중첩 layout 이다.
++#   prcsgroup 파일 = <root>/<PRCSGROUP>/<file_name>
++#   partid 파일    = <root>/<PRCSGROUP>/<PARTID>/<file_name>
++# partid 파일이 있으면 그것을 쓰고, 없으면 prcsgroup 파일을 쓴다.
++# testplan 쪽은 임시 이름으로 쓰고 rename 으로 최종 이름에 올린다. synapsed 는
++# 최종 파일만 읽으며 이 root 아래에 파일을 만들거나 고치지 않는다.
++root = "/srv/testplan"
++file_name = "testplan_items.json"
++
++# 검증된 bundle 을 compact JSON 으로 저장하는 content-addressed artifact store.
++# 빈 문자열이면 cmd/synapsed 가 artifacts.root_path 를 사용한다.
++store_root = ""
++
++# required=false 면 파일이 없을 때 query response 에서 artifact ref 만 생략한다.
++# true 면 query 가 404 를 반환한다. prcsgroup 이 레코드마다 다르거나 없으면
++# required 값과 무관하게 query 오류다.
++required = false
++
+ [cal]
+ # Cortex Analysis Layer intake. cortex 가 POST /api/v1/cortex/datasets/upload
+ # 로 raw bundle 을 올리면 spool → convert(Parquet) → pair build 로 흐른다.
+diff --git a/internal/config/config.go b/internal/config/config.go
+index 1195ff5a..d446f428 100644
+--- a/internal/config/config.go
++++ b/internal/config/config.go
+@@ -49,6 +49,9 @@ type Config struct {
+ 	// WaferStatus gates the retest wafer-status intake route.
+ 	WaferStatus WaferStatusConfig `toml:"wafer_status"`
+ 	RootDS      RootDSConfig      `toml:"rootds"`
++
++	// TestplanItems gates the filesystem source of final testplan item bundles.
++	TestplanItems TestplanItemsConfig `toml:"testplan_items"`
+ }
+ 
+ // CardIDReaderSourceConfig selects the hand-managed equipment reader map.
+@@ -241,6 +244,33 @@ type WaferStatusConfig struct {
+ 	MaxAttempts int `toml:"max_attempts"`
+ }
+ 
++// TestplanItemsConfig configures the filesystem source for final testplan item
++// bundles. The source is disabled by default and does not affect queries until
++// explicitly enabled.
++type TestplanItemsConfig struct {
++	// Enabled gates testplan item bundle resolution during production queries.
++	Enabled bool `toml:"enabled"`
++	// Root is the directory beneath which testplan drops final bundle files.
++	// Defaults to DefaultTestplanItemsRoot when enabled.
++	Root string `toml:"root"`
++	// FileName is the final bundle filename below the prcsgroup or partid
++	// directory. Defaults to DefaultTestplanItemsFileName when enabled.
++	FileName string `toml:"file_name"`
++	// StoreRoot is the content-addressed artifact store directory. Empty means
++	// artifacts.root_path, which cmd/synapsed resolves while wiring the source.
++	StoreRoot string `toml:"store_root"`
++	// Required controls whether a missing bundle is an error. When false, the
++	// query omits the artifact reference; when true, the query reports 404.
++	Required bool `toml:"required"`
++}
++
++const (
++	// DefaultTestplanItemsRoot is the production testplan drop directory.
++	DefaultTestplanItemsRoot = "/srv/testplan"
++	// DefaultTestplanItemsFileName is the final bundle filename used by testplan.
++	DefaultTestplanItemsFileName = "testplan_items.json"
++)
++
+ // CalConfig configures the Cortex Analysis Layer intake pipeline.
+ // BACKEND_PLAN §6.1 — default enabled=false so existing routes are unaffected
+ // until the operator explicitly activates the feature.
+@@ -626,6 +656,9 @@ func (c *Config) validate() error {
+ 	if err := c.validateCal(); err != nil {
+ 		return err
+ 	}
++	if err := c.validateTestplanItems(); err != nil {
++		return err
++	}
+ 	if err := c.validateRootDS(); err != nil {
+ 		return err
+ 	}
+@@ -729,6 +762,46 @@ func (c *Config) validateRootDS() error {
+ 	return nil
+ }
+ 
++func (c *Config) validateTestplanItems() error {
++	tp := &c.TestplanItems
++	if !tp.Enabled {
++		return nil
++	}
++	if tp.Root == "" {
++		tp.Root = DefaultTestplanItemsRoot
++	}
++	if !filepath.IsAbs(tp.Root) {
++		return fmt.Errorf("testplan_items.root must be absolute, got %q", tp.Root)
++	}
++	if tp.FileName == "" {
++		tp.FileName = DefaultTestplanItemsFileName
++	}
++	if !validTestplanItemsName(tp.FileName) {
++		return fmt.Errorf("testplan_items.file_name is invalid: %q", tp.FileName)
++	}
++	return nil
++}
++
++// validTestplanItemsName mirrors testplanitems.SafeName without introducing an
++// import from config into the feature package.
++func validTestplanItemsName(name string) bool {
++	if name == "" || len(name) > 128 {
++		return false
++	}
++	if strings.TrimSpace(name) != name || strings.HasPrefix(name, ".") {
++		return false
++	}
++	if strings.Contains(name, "..") || strings.ContainsAny(name, "/\\") {
++		return false
++	}
++	for i := 0; i < len(name); i++ {
++		if name[i] <= 0x1f || name[i] == 0x7f {
++			return false
++		}
++	}
++	return true
++}
++
+ func (c *Config) validateCal() error {
+ 	ws := &c.WaferStatus
+ 	if ws.Enabled && ws.Root == "" {
+diff --git a/internal/config/config_testplan_items_test.go b/internal/config/config_testplan_items_test.go
+new file mode 100644
+index 00000000..5836f05b
+--- /dev/null
++++ b/internal/config/config_testplan_items_test.go
+@@ -0,0 +1,120 @@
++package config
++
++import (
++	"fmt"
++	"strings"
++	"testing"
++)
++
++func writeTestplanItemsConfig(t *testing.T, body string) (*Config, error) {
++	t.Helper()
++	return loadTOML(t, `
++[server]
++addr = ":9090"
++
++[fixtures]
++root = "/tmp/fixtures"
++
++[testplan_items]
++`+body)
++}
++
++func TestLoadTestplanItemsDisabledDefaults(t *testing.T) {
++	cfg, err := writeTestplanItemsConfig(t, "")
++	if err != nil {
++		t.Fatalf("Load() error = %v", err)
++	}
++	if cfg.TestplanItems.Enabled {
++		t.Error("Enabled = true, want false")
++	}
++	if cfg.TestplanItems.Root != "" || cfg.TestplanItems.FileName != "" || cfg.TestplanItems.StoreRoot != "" {
++		t.Errorf("disabled config received defaults: %+v", cfg.TestplanItems)
++	}
++	if cfg.TestplanItems.Required {
++		t.Error("Required = true, want false")
++	}
++}
++
++func TestLoadTestplanItemsEnabledDefaults(t *testing.T) {
++	cfg, err := writeTestplanItemsConfig(t, "enabled = true\n")
++	if err != nil {
++		t.Fatalf("Load() error = %v", err)
++	}
++	if cfg.TestplanItems.Root != DefaultTestplanItemsRoot {
++		t.Errorf("Root = %q, want %q", cfg.TestplanItems.Root, DefaultTestplanItemsRoot)
++	}
++	if cfg.TestplanItems.FileName != DefaultTestplanItemsFileName {
++		t.Errorf("FileName = %q, want %q", cfg.TestplanItems.FileName, DefaultTestplanItemsFileName)
++	}
++}
++
++func TestLoadTestplanItemsCustomFileName(t *testing.T) {
++	cfg, err := writeTestplanItemsConfig(t, "enabled = true\nfile_name = \"plan.json\"\n")
++	if err != nil {
++		t.Fatalf("Load() error = %v", err)
++	}
++	if cfg.TestplanItems.FileName != "plan.json" {
++		t.Errorf("FileName = %q, want plan.json", cfg.TestplanItems.FileName)
++	}
++}
++
++func TestLoadTestplanItemsRejectsRelativeRoot(t *testing.T) {
++	_, err := writeTestplanItemsConfig(t, "enabled = true\nroot = \"relative/testplan\"\n")
++	if err == nil || !strings.Contains(err.Error(), "testplan_items.root") {
++		t.Fatalf("Load() error = %v, want testplan_items.root error", err)
++	}
++}
++
++func TestLoadTestplanItemsFileNameValidation(t *testing.T) {
++	tests := []struct {
++		fileName string
++		valid    bool
++	}{
++		{fileName: "a/b"},
++		{fileName: ".."},
++		{fileName: "a..b"},
++		{fileName: ".x"},
++		{fileName: "", valid: true},
++	}
++	for _, tc := range tests {
++		t.Run(fmt.Sprintf("file_name=%q", tc.fileName), func(t *testing.T) {
++			body := fmt.Sprintf("enabled = true\nfile_name = %q\n", tc.fileName)
++			cfg, err := writeTestplanItemsConfig(t, body)
++			if !tc.valid {
++				if err == nil || !strings.Contains(err.Error(), "testplan_items.file_name") {
++					t.Fatalf("Load() error = %v, want testplan_items.file_name error", err)
++				}
++				return
++			}
++			if err != nil {
++				t.Fatalf("Load() error = %v", err)
++			}
++			if cfg.TestplanItems.FileName != DefaultTestplanItemsFileName {
++				t.Errorf("FileName = %q, want %q", cfg.TestplanItems.FileName, DefaultTestplanItemsFileName)
++			}
++		})
++	}
++}
++
++func TestLoadTestplanItemsAllKeys(t *testing.T) {
++	cfg, err := writeTestplanItemsConfig(t, `
++enabled = true
++root = "/custom/testplan"
++file_name = "plan.json"
++store_root = "/custom/store"
++required = true
++`)
++	if err != nil {
++		t.Fatalf("Load() error = %v", err)
++	}
++	want := TestplanItemsConfig{
++		Enabled:   true,
++		Root:      "/custom/testplan",
++		FileName:  "plan.json",
++		StoreRoot: "/custom/store",
++		Required:  true,
++	}
++	if cfg.TestplanItems != want {
++		t.Errorf("TestplanItems = %+v, want %+v", cfg.TestplanItems, want)
++	}
++}
+diff --git a/internal/httpapi/router.go b/internal/httpapi/router.go
+index 65e976b6..2e4c49f0 100644
+--- a/internal/httpapi/router.go
++++ b/internal/httpapi/router.go
+@@ -14,6 +14,7 @@ import (
+ 	"github.com/pinesky/synapse/internal/p9000registry"
+ 	"github.com/pinesky/synapse/internal/query"
+ 	rootserve "github.com/pinesky/synapse/internal/rootds/serve"
++	"github.com/pinesky/synapse/internal/testplanitems"
+ 	"github.com/pinesky/synapse/internal/wafer"
+ 	"github.com/pinesky/synapse/internal/waferstatus"
+ )
+@@ -28,6 +29,7 @@ type Router struct {
+ 	adminRead                  admin.ReadHandler
+ 	artifactRead               admin.ArtifactReadHandler
+ 	p9000Registry              *p9000registry.Service
++	testplanItems              *testplanitems.Store
+ 	p9000Authoring             p9000authoring.AdminHandler
+ 	p9000MeasurementBlueprints p9000authoring.MeasurementBlueprintResolver
+ 	sourceRefresh              admin.SourceRefreshHandler
+@@ -96,9 +98,11 @@ func NewRouter(svc query.Service, lotState query.LotStateService, callback wafer
+ 	rt.mux.HandleFunc("/api/v1/synapse/admin/artifacts", rt.handleAdminArtifacts)
+ 	rt.mux.HandleFunc(adminMetricsSummaryPath, rt.handleAdminMetricsSummary)
+ 	rt.mux.HandleFunc("/api/v1/synapse/admin/p9000-authoring", rt.handleP9000Authoring)
++	rt.mux.HandleFunc(testplanItemsAdminPath, rt.handleTestplanItemsAdmin)
+ 	rt.mux.HandleFunc(p9000MeasurementBlueprintBasePath, rt.handleP9000MeasurementBlueprint)
+ 	rt.mux.HandleFunc(p9000MeasurementBlueprintBasePath+"/", rt.handleP9000MeasurementBlueprint)
+ 	rt.mux.HandleFunc("/api/v1/synapse/artifacts/", rt.handleP9000RegistryArtifact)
++	rt.mux.HandleFunc(testplanitems.ArtifactURIPrefix, rt.handleTestplanItemsArtifact)
+ 	rt.mux.HandleFunc(opsCenterConsolePath, rt.handleOpsCenterConsoleRedirect)
+ 	rt.mux.Handle(opsCenterConsolePath+"/", http.StripPrefix(opsCenterConsolePath+"/", consoleui.Handler()))
+ 	rt.mux.HandleFunc(legacyPlanControlConsolePath, rt.handleLegacyPlanControlConsoleRedirect)
+@@ -265,6 +269,12 @@ func (rt *Router) WithP9000Registry(h *p9000registry.Service) *Router {
+ 	return rt
+ }
+ 
++// WithTestplanItems wires the testplan items bundle store and artifact routes.
++func (rt *Router) WithTestplanItems(s *testplanitems.Store) *Router {
++	rt.testplanItems = s
++	return rt
++}
++
+ // WithP9000Authoring wires the guarded condition/algorithm authoring admin API.
+ func (rt *Router) WithP9000Authoring(h p9000authoring.AdminHandler) *Router {
+ 	rt.p9000Authoring = h
+diff --git a/internal/httpapi/testplan_items.go b/internal/httpapi/testplan_items.go
+new file mode 100644
+index 00000000..e5e8af9b
+--- /dev/null
++++ b/internal/httpapi/testplan_items.go
+@@ -0,0 +1,92 @@
++package httpapi
++
++import (
++	"encoding/json"
++	"errors"
++	"io"
++	"io/fs"
++	"net/http"
++	"strings"
++
++	"github.com/pinesky/synapse/internal/query"
++	"github.com/pinesky/synapse/internal/testplanitems"
++)
++
++const (
++	testplanItemsAdminPath = "/api/v1/synapse/admin/testplan-items"
++	maxTestplanItemsBytes  = 32 << 20
++)
++
++func (rt *Router) handleTestplanItemsAdmin(w http.ResponseWriter, r *http.Request) {
++	if rt.testplanItems == nil {
++		writeError(w, http.StatusServiceUnavailable, query.ErrNotReady,
++			"testplan items handler not wired", true)
++		return
++	}
++	if r.Method != http.MethodPost {
++		writeError(w, http.StatusMethodNotAllowed, query.ErrBadRequest, "method not allowed", false)
++		return
++	}
++	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxTestplanItemsBytes))
++	if err != nil {
++		writeError(w, http.StatusBadRequest, query.ErrBadRequest, "read body: "+err.Error(), false)
++		return
++	}
++	ref, created, err := rt.testplanItems.Put(r.Context(), body)
++	if err != nil {
++		var validationErr *testplanitems.ValidationError
++		var syntaxErr *json.SyntaxError
++		switch {
++		case errors.As(err, &validationErr):
++			writeError(w, http.StatusBadRequest, query.ErrBadRequest, validationErr.Error(), false)
++		case errors.As(err, &syntaxErr):
++			writeError(w, http.StatusBadRequest, query.ErrBadRequest, syntaxErr.Error(), false)
++		default:
++			writeError(w, http.StatusInternalServerError, query.ErrInternal,
++				"testplan items store failed", false)
++		}
++		return
++	}
++	status := http.StatusOK
++	if created {
++		status = http.StatusCreated
++	}
++	writeJSON(w, status, map[string]any{"testplan_items_ref": ref})
++}
++
++func (rt *Router) handleTestplanItemsArtifact(w http.ResponseWriter, r *http.Request) {
++	if r.Method != http.MethodGet {
++		writeError(w, http.StatusMethodNotAllowed, query.ErrBadRequest, "method not allowed", false)
++		return
++	}
++	if rt.testplanItems == nil {
++		writeError(w, http.StatusServiceUnavailable, query.ErrNotReady,
++			"testplan items handler not wired", true)
++		return
++	}
++	sha := strings.TrimPrefix(r.URL.Path, testplanitems.ArtifactURIPrefix)
++	if !testplanitems.ValidSHA(sha) {
++		writeError(w, http.StatusBadRequest, query.ErrBadRequest,
++			testplanitems.ErrInvalidSHA.Error(), false)
++		return
++	}
++	body, err := rt.testplanItems.Read(r.Context(), sha)
++	if err != nil {
++		switch {
++		case errors.Is(err, fs.ErrNotExist):
++			writeError(w, http.StatusNotFound, query.ErrNotFound,
++				"testplan items artifact not found", false)
++		case errors.Is(err, testplanitems.ErrInvalidSHA):
++			writeError(w, http.StatusBadRequest, query.ErrBadRequest, err.Error(), false)
++		default:
++			writeError(w, http.StatusInternalServerError, query.ErrInternal,
++				"testplan items artifact read failed", false)
++		}
++		return
++	}
++	w.Header().Set("Content-Type", "application/json")
++	w.Header().Set("X-Synapse-Testplan-Items-SHA256", sha)
++	w.Header().Set("X-Synapse-Testplan-Items-Encoding", testplanitems.EncodingIdentity)
++	w.WriteHeader(http.StatusOK)
++	_, _ = w.Write(body)
++}
+diff --git a/internal/httpapi/testplan_items_test.go b/internal/httpapi/testplan_items_test.go
+new file mode 100644
+index 00000000..8a96a68c
+--- /dev/null
++++ b/internal/httpapi/testplan_items_test.go
+@@ -0,0 +1,164 @@
++package httpapi
++
++import (
++	"bytes"
++	"encoding/json"
++	"net/http"
++	"net/http/httptest"
++	"os"
++	"strings"
++	"testing"
++
++	"github.com/pinesky/synapse/internal/query"
++	"github.com/pinesky/synapse/internal/testplanitems"
++)
++
++func TestTestplanItemsStoreAndRead(t *testing.T) {
++	rt := NewRouter(nil, nil, nil, nil, nil).WithTestplanItems(testplanitems.New(t.TempDir()))
++	golden := readGoldenTestplanItemsBundle(t)
++
++	rec := serveTestplanItemsRequest(rt, http.MethodPost, testplanItemsAdminPath, golden)
++	if rec.Code != http.StatusCreated {
++		t.Fatalf("POST status=%d body=%s", rec.Code, rec.Body.String())
++	}
++	var created struct {
++		Ref query.RegistryArtifactRef `json:"testplan_items_ref"`
++	}
++	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
++		t.Fatalf("decode POST response: %v", err)
++	}
++	ref := created.Ref
++	if !testplanitems.ValidSHA(ref.SHA256) {
++		t.Fatalf("sha256=%q", ref.SHA256)
++	}
++	if ref.URI != testplanitems.ArtifactURIPrefix+ref.SHA256 {
++		t.Errorf("uri=%q", ref.URI)
++	}
++	if ref.Encoding != testplanitems.EncodingIdentity {
++		t.Errorf("encoding=%q", ref.Encoding)
++	}
++	if ref.SnapshotToken != ref.SHA256 {
++		t.Errorf("snapshot_token=%q sha256=%q", ref.SnapshotToken, ref.SHA256)
++	}
++
++	rec = serveTestplanItemsRequest(rt, http.MethodPost, testplanItemsAdminPath, golden)
++	if rec.Code != http.StatusOK {
++		t.Fatalf("second POST status=%d body=%s", rec.Code, rec.Body.String())
++	}
++	var existing struct {
++		Ref query.RegistryArtifactRef `json:"testplan_items_ref"`
++	}
++	if err := json.Unmarshal(rec.Body.Bytes(), &existing); err != nil {
++		t.Fatalf("decode second POST response: %v", err)
++	}
++	if existing.Ref != ref {
++		t.Errorf("second ref=%+v want %+v", existing.Ref, ref)
++	}
++
++	rec = serveTestplanItemsRequest(rt, http.MethodGet, ref.URI, nil)
++	if rec.Code != http.StatusOK {
++		t.Fatalf("GET status=%d body=%s", rec.Code, rec.Body.String())
++	}
++	var compact bytes.Buffer
++	if err := json.Compact(&compact, golden); err != nil {
++		t.Fatalf("compact golden bundle: %v", err)
++	}
++	if !bytes.Equal(rec.Body.Bytes(), compact.Bytes()) {
++		t.Errorf("GET body does not equal compacted golden bundle")
++	}
++	if got := rec.Header().Get("X-Synapse-Testplan-Items-SHA256"); got != ref.SHA256 {
++		t.Errorf("sha header=%q want %q", got, ref.SHA256)
++	}
++	if got := rec.Header().Get("X-Synapse-Testplan-Items-Encoding"); got != testplanitems.EncodingIdentity {
++		t.Errorf("encoding header=%q", got)
++	}
++	if got := rec.Header().Get("Content-Type"); got != "application/json" {
++		t.Errorf("Content-Type=%q", got)
++	}
++}
++
++func TestTestplanItemsRequestErrors(t *testing.T) {
++	rt := NewRouter(nil, nil, nil, nil, nil).WithTestplanItems(testplanitems.New(t.TempDir()))
++	tests := []struct {
++		name   string
++		method string
++		path   string
++		body   string
++		status int
++	}{
++		{name: "invalid SHA", method: http.MethodGet, path: testplanitems.ArtifactURIPrefix + "abc", status: http.StatusBadRequest},
++		{name: "unknown SHA", method: http.MethodGet, path: testplanitems.ArtifactURIPrefix + strings.Repeat("0", 64), status: http.StatusNotFound},
++		{name: "PUT admin", method: http.MethodPut, path: testplanItemsAdminPath, status: http.StatusMethodNotAllowed},
++		{name: "GET admin", method: http.MethodGet, path: testplanItemsAdminPath, status: http.StatusMethodNotAllowed},
++		{name: "wrong schema", method: http.MethodPost, path: testplanItemsAdminPath, body: `{"schema":"wrong"}`, status: http.StatusBadRequest},
++		{name: "not JSON", method: http.MethodPost, path: testplanItemsAdminPath, body: "not json", status: http.StatusBadRequest},
++	}
++	for _, tt := range tests {
++		t.Run(tt.name, func(t *testing.T) {
++			rec := serveTestplanItemsRequest(rt, tt.method, tt.path, []byte(tt.body))
++			if rec.Code != tt.status {
++				t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
++			}
++			if tt.method == http.MethodPost {
++				var resp query.Response
++				if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
++					t.Fatalf("decode error response: %v", err)
++				}
++				if resp.Error == nil || resp.Error.Code != query.ErrBadRequest {
++					t.Errorf("error=%+v", resp.Error)
++				}
++			}
++		})
++	}
++}
++
++func TestTestplanItemsNotWired(t *testing.T) {
++	rt := NewRouter(nil, nil, nil, nil, nil)
++	tests := []struct {
++		name   string
++		method string
++		path   string
++	}{
++		{name: "POST admin", method: http.MethodPost, path: testplanItemsAdminPath},
++		{name: "GET artifact", method: http.MethodGet, path: testplanitems.ArtifactURIPrefix + strings.Repeat("0", 64)},
++	}
++	for _, tt := range tests {
++		t.Run(tt.name, func(t *testing.T) {
++			rec := serveTestplanItemsRequest(rt, tt.method, tt.path, nil)
++			if rec.Code != http.StatusServiceUnavailable {
++				t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
++			}
++		})
++	}
++}
++
++func TestTestplanItemsRouteDoesNotCaptureP9000Artifacts(t *testing.T) {
++	rt := NewRouter(nil, nil, nil, nil, nil)
++	path := "/api/v1/synapse/artifacts/condition-catalog/" + strings.Repeat("a", 64)
++	rec := serveTestplanItemsRequest(rt, http.MethodGet, path, nil)
++	if rec.Code != http.StatusServiceUnavailable {
++		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
++	}
++	var resp query.Response
++	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
++		t.Fatalf("decode error response: %v", err)
++	}
++	if resp.Error == nil || resp.Error.Message != "p9000 registry handler not wired" {
++		t.Errorf("error=%+v", resp.Error)
++	}
++}
++
++func readGoldenTestplanItemsBundle(t *testing.T) []byte {
++	t.Helper()
++	body, err := os.ReadFile("../testplanitems/testdata/golden_bundle.json")
++	if err != nil {
++		t.Fatalf("read golden bundle: %v", err)
++	}
++	return body
++}
++
++func serveTestplanItemsRequest(rt *Router, method, path string, body []byte) *httptest.ResponseRecorder {
++	rec := httptest.NewRecorder()
++	rt.ServeHTTP(rec, httptest.NewRequest(method, path, bytes.NewReader(body)))
++	return rec
++}
+diff --git a/internal/ledger/initial.go b/internal/ledger/initial.go
+index f6b21122..20d834e4 100644
+--- a/internal/ledger/initial.go
++++ b/internal/ledger/initial.go
+@@ -1779,6 +1779,14 @@ func (s *Service) buildContextBundle(ctx context.Context, req *query.Request, re
+ 			bundle.AlgorithmContractsRef = &refs.AlgorithmContractsRef
+ 		}
+ 
++		if s.testplanItems != nil {
++			ref, qerr := s.loadTestplanItemsRef(ctx, masterPartid, records)
++			if qerr != nil {
++				return nil, qerr
++			}
++			bundle.TestplanItemsRef = ref
++		}
++
+ 		// The .result header block. Deliberately not one of the mandatory
+ 		// live-mode fields above: it decorates a file the equipment reads
+ 		// and nothing measures differently without it, so a missing value
+diff --git a/internal/ledger/testplan_items.go b/internal/ledger/testplan_items.go
+new file mode 100644
+index 00000000..8928e313
+--- /dev/null
++++ b/internal/ledger/testplan_items.go
+@@ -0,0 +1,82 @@
++package ledger
++
++import (
++	"context"
++	"errors"
++	"fmt"
++	"net/http"
++	"sort"
++	"strings"
++
++	"github.com/pinesky/synapse/internal/oracle"
++	"github.com/pinesky/synapse/internal/query"
++	"github.com/pinesky/synapse/internal/testplanitems"
++)
++
++// loadTestplanItemsRef resolves and stores the testplan items bundle selected
++// for partid and the records' common process group. A nil source disables the
++// lookup. Missing bundles are optional unless the service was wired with
++// WithTestplanItems(src, true); inconsistent or invalid source data is always
++// an error.
++func (s *Service) loadTestplanItemsRef(ctx context.Context, partid string, records []*oracle.SourceRecord) (*query.RegistryArtifactRef, *query.QueryError) {
++	if s.testplanItems == nil {
++		return nil, nil
++	}
++
++	prcsgroup := commonPrcsgrp(records)
++	if prcsgroup == "" {
++		values := make([]string, 0, len(records))
++		seen := make(map[string]struct{})
++		hasEmpty := false
++		for _, record := range records {
++			if record == nil {
++				continue
++			}
++			value := strings.TrimSpace(record.Prcsgrp)
++			if value == "" {
++				hasEmpty = true
++				continue
++			}
++			if _, ok := seen[value]; ok {
++				continue
++			}
++			seen[value] = struct{}{}
++			values = append(values, value)
++		}
++		if len(values) == 0 {
++			return nil, queryErr(query.ErrRuleInvalid, http.StatusUnprocessableEntity, false,
++				fmt.Sprintf("testplan_items: no prcsgroup value found in records; partid=%q", partid))
++		}
++		sort.Strings(values)
++		missing := ""
++		if hasEmpty {
++			missing = " (some records have none)"
++		}
++		return nil, queryErr(query.ErrRuleInvalid, http.StatusUnprocessableEntity, false,
++			fmt.Sprintf("testplan_items: records disagree on prcsgroup: [%s]%s; partid=%q",
++				strings.Join(values, ", "), missing, partid))
++	}
++
++	ref, _, err := s.testplanItems.Resolve(ctx, partid, prcsgroup)
++	if err == nil {
++		return &ref, nil
++	}
++	switch {
++	case errors.Is(err, testplanitems.ErrNotFound):
++		if !s.testplanItemsRequired {
++			return nil, nil
++		}
++		s.incContextLookupMissing("testplan_items")
++		return nil, &query.QueryError{
++			Code:      query.ErrLiveContextMissing,
++			HTTPCode:  http.StatusNotFound,
++			Retryable: false,
++			Cause:     "testplan_items",
++			Message:   fmt.Sprintf("testplan_items: no file for partid=%q prcsgroup=%q", partid, prcsgroup),
++		}
++	case errors.Is(err, testplanitems.ErrBadName), errors.Is(err, testplanitems.ErrInvalid):
++		return nil, queryErr(query.ErrRuleInvalid, http.StatusUnprocessableEntity, false, err.Error())
++	default:
++		return nil, queryErr(query.ErrNotReady, http.StatusServiceUnavailable, true, err.Error())
++	}
++}
+diff --git a/internal/ledger/testplan_items_test.go b/internal/ledger/testplan_items_test.go
+new file mode 100644
+index 00000000..afc63aa3
+--- /dev/null
++++ b/internal/ledger/testplan_items_test.go
+@@ -0,0 +1,216 @@
++package ledger
++
++import (
++	"bytes"
++	"context"
++	"net/http"
++	"os"
++	"path/filepath"
++	"strings"
++	"testing"
++
++	"github.com/pinesky/synapse/internal/oracle"
++	"github.com/pinesky/synapse/internal/query"
++	"github.com/pinesky/synapse/internal/testplanitems"
++)
++
++func newTestplanItemsTestService(t *testing.T, required bool) (*Service, string) {
++	t.Helper()
++	root := t.TempDir()
++	src := testplanitems.NewSource(root, "testplan_items.json", testplanitems.New(t.TempDir()))
++	service := &Service{}
++	WithTestplanItems(src, required)(service)
++	return service, root
++}
++
++func testplanItemsGolden(t *testing.T) []byte {
++	t.Helper()
++	body, err := os.ReadFile(filepath.Join("..", "testplanitems", "testdata", "golden_bundle.json"))
++	if err != nil {
++		t.Fatalf("read golden testplan items bundle: %v", err)
++	}
++	return body
++}
++
++func testplanItemsAlternate(t *testing.T) []byte {
++	t.Helper()
++	golden := testplanItemsGolden(t)
++	alternate := bytes.Replace(golden, []byte("NFET_01~VTLIN_NOM"), []byte("NFET_01~VTLIN_ALT"), 1)
++	if bytes.Equal(alternate, golden) {
++		t.Fatal("alternate bundle did not differ from the golden bundle")
++	}
++	return alternate
++}
++
++func writeTestplanItemsFile(t *testing.T, root, prcsgroup, partid string, body []byte) {
++	t.Helper()
++	path := filepath.Join(root, prcsgroup, "testplan_items.json")
++	if partid != "" {
++		path = filepath.Join(root, prcsgroup, partid, "testplan_items.json")
++	}
++	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
++		t.Fatalf("create testplan items directory: %v", err)
++	}
++	if err := os.WriteFile(path, body, 0o600); err != nil {
++		t.Fatalf("write testplan items bundle: %v", err)
++	}
++}
++
++func testplanItemsRecords(prcsgrps ...string) []*oracle.SourceRecord {
++	records := make([]*oracle.SourceRecord, 0, len(prcsgrps))
++	for _, prcsgrp := range prcsgrps {
++		records = append(records, &oracle.SourceRecord{Prcsgrp: prcsgrp})
++	}
++	return records
++}
++
++func requireTestplanItemsQueryError(t *testing.T, qerr *query.QueryError, code string, status int) {
++	t.Helper()
++	if qerr == nil {
++		t.Fatal("loadTestplanItemsRef returned no error")
++	}
++	if qerr.Code != code {
++		t.Errorf("error code=%q want %q (message %q)", qerr.Code, code, qerr.Message)
++	}
++	if qerr.HTTPCode != status {
++		t.Errorf("HTTP status=%d want %d (message %q)", qerr.HTTPCode, status, qerr.Message)
++	}
++}
++
++func TestLoadTestplanItemsRefNilSource(t *testing.T) {
++	service := &Service{}
++	WithTestplanItems(nil, true)(service)
++	ref, qerr := service.loadTestplanItemsRef(context.Background(), "PART-1", nil)
++	if ref != nil || qerr != nil {
++		t.Fatalf("nil source returned ref=%+v error=%+v, want nil, nil", ref, qerr)
++	}
++}
++
++func TestLoadTestplanItemsRefPartidFile(t *testing.T) {
++	service, root := newTestplanItemsTestService(t, false)
++	writeTestplanItemsFile(t, root, "G1", "PART-1", testplanItemsGolden(t))
++	ref, qerr := service.loadTestplanItemsRef(context.Background(), "PART-1", testplanItemsRecords("G1"))
++	if qerr != nil {
++		t.Fatalf("loadTestplanItemsRef returned error: %+v", qerr)
++	}
++	if ref == nil {
++		t.Fatal("partid bundle returned a nil ref")
++	}
++}
++
++func TestLoadTestplanItemsRefPrefersPartidFile(t *testing.T) {
++	service, root := newTestplanItemsTestService(t, false)
++	writeTestplanItemsFile(t, root, "G1", "", testplanItemsGolden(t))
++	writeTestplanItemsFile(t, root, "G1", "PART-1", testplanItemsAlternate(t))
++
++	partRef, qerr := service.loadTestplanItemsRef(context.Background(), "PART-1", testplanItemsRecords("G1"))
++	if qerr != nil {
++		t.Fatalf("resolve partid bundle: %+v", qerr)
++	}
++	groupRef, qerr := service.loadTestplanItemsRef(context.Background(), "PART-2", testplanItemsRecords("G1"))
++	if qerr != nil {
++		t.Fatalf("resolve prcsgroup bundle: %+v", qerr)
++	}
++	if partRef == nil || groupRef == nil {
++		t.Fatalf("partid ref=%+v prcsgroup ref=%+v, want both non-nil", partRef, groupRef)
++	}
++	if partRef.SHA256 == groupRef.SHA256 {
++		t.Fatalf("partid and prcsgroup refs have the same SHA256 %q; partid file was not preferred", partRef.SHA256)
++	}
++}
++
++func TestLoadTestplanItemsRefPrcsgroupFallback(t *testing.T) {
++	service, root := newTestplanItemsTestService(t, false)
++	writeTestplanItemsFile(t, root, "G1", "", testplanItemsGolden(t))
++	ref, qerr := service.loadTestplanItemsRef(context.Background(), "PART-1", testplanItemsRecords("G1"))
++	if qerr != nil {
++		t.Fatalf("loadTestplanItemsRef returned error: %+v", qerr)
++	}
++	if ref == nil {
++		t.Fatal("prcsgroup bundle returned a nil ref")
++	}
++}
++
++func TestLoadTestplanItemsRefMissingOptional(t *testing.T) {
++	service, _ := newTestplanItemsTestService(t, false)
++	ref, qerr := service.loadTestplanItemsRef(context.Background(), "PART-MISSING", testplanItemsRecords("G1"))
++	if ref != nil || qerr != nil {
++		t.Fatalf("optional miss returned ref=%+v error=%+v, want nil, nil", ref, qerr)
++	}
++}
++
++func TestLoadTestplanItemsRefMissingRequired(t *testing.T) {
++	service, _ := newTestplanItemsTestService(t, true)
++	ref, qerr := service.loadTestplanItemsRef(context.Background(), "PART-MISSING", testplanItemsRecords("G1"))
++	if ref != nil {
++		t.Fatalf("required miss returned ref=%+v, want nil", ref)
++	}
++	requireTestplanItemsQueryError(t, qerr, query.ErrLiveContextMissing, http.StatusNotFound)
++	if qerr.Retryable {
++		t.Error("required miss is retryable, want false")
++	}
++	if qerr.Cause != "testplan_items" {
++		t.Errorf("error cause=%q want testplan_items", qerr.Cause)
++	}
++	if !strings.Contains(qerr.Message, "PART-MISSING") || !strings.Contains(qerr.Message, "G1") {
++		t.Errorf("error message %q does not contain both partid and prcsgroup", qerr.Message)
++	}
++}
++
++func TestLoadTestplanItemsRefMixedPrcsgroup(t *testing.T) {
++	service, root := newTestplanItemsTestService(t, false)
++	writeTestplanItemsFile(t, root, "G1", "", testplanItemsGolden(t))
++	ref, qerr := service.loadTestplanItemsRef(context.Background(), "PART-1", testplanItemsRecords("G2", "G1", "G2"))
++	if ref != nil {
++		t.Fatalf("mixed prcsgroup returned ref=%+v, want nil", ref)
++	}
++	requireTestplanItemsQueryError(t, qerr, query.ErrRuleInvalid, http.StatusUnprocessableEntity)
++	if !strings.Contains(qerr.Message, "G1, G2") {
++		t.Errorf("error message %q does not contain sorted unique values G1, G2", qerr.Message)
++	}
++}
++
++func TestLoadTestplanItemsRefSomePrcsgroupMissing(t *testing.T) {
++	service, _ := newTestplanItemsTestService(t, false)
++	ref, qerr := service.loadTestplanItemsRef(context.Background(), "PART-1", testplanItemsRecords("G1", " "))
++	if ref != nil {
++		t.Fatalf("partially missing prcsgroup returned ref=%+v, want nil", ref)
++	}
++	requireTestplanItemsQueryError(t, qerr, query.ErrRuleInvalid, http.StatusUnprocessableEntity)
++	if !strings.Contains(qerr.Message, "[G1] (some records have none)") {
++		t.Errorf("error message %q does not describe the partially missing prcsgroup", qerr.Message)
++	}
++}
++
++func TestLoadTestplanItemsRefNoPrcsgroup(t *testing.T) {
++	service, _ := newTestplanItemsTestService(t, false)
++	ref, qerr := service.loadTestplanItemsRef(context.Background(), "PART-1", testplanItemsRecords("", "  "))
++	if ref != nil {
++		t.Fatalf("empty prcsgroup returned ref=%+v, want nil", ref)
++	}
++	requireTestplanItemsQueryError(t, qerr, query.ErrRuleInvalid, http.StatusUnprocessableEntity)
++	if !strings.Contains(qerr.Message, "no prcsgroup value found") {
++		t.Errorf("error message %q does not report the missing prcsgroup", qerr.Message)
++	}
++}
++
++func TestLoadTestplanItemsRefInvalidPartidFileDoesNotFallBack(t *testing.T) {
++	service, root := newTestplanItemsTestService(t, false)
++	writeTestplanItemsFile(t, root, "G1", "", testplanItemsGolden(t))
++	writeTestplanItemsFile(t, root, "G1", "PART-1", []byte("{invalid-json"))
++	ref, qerr := service.loadTestplanItemsRef(context.Background(), "PART-1", testplanItemsRecords("G1"))
++	if ref != nil {
++		t.Fatalf("invalid partid bundle returned ref=%+v, want nil", ref)
++	}
++	requireTestplanItemsQueryError(t, qerr, query.ErrRuleInvalid, http.StatusUnprocessableEntity)
++}
++
++func TestLoadTestplanItemsRefBadPartidName(t *testing.T) {
++	service, root := newTestplanItemsTestService(t, false)
++	writeTestplanItemsFile(t, root, "G1", "", testplanItemsGolden(t))
++	ref, qerr := service.loadTestplanItemsRef(context.Background(), "a/b", testplanItemsRecords("G1"))
++	if ref != nil {
++		t.Fatalf("bad partid returned ref=%+v, want nil", ref)
++	}
++	requireTestplanItemsQueryError(t, qerr, query.ErrRuleInvalid, http.StatusUnprocessableEntity)
++}
+diff --git a/internal/ledger/types.go b/internal/ledger/types.go
+index 32dd0b99..6338392e 100644
+--- a/internal/ledger/types.go
++++ b/internal/ledger/types.go
+@@ -43,6 +43,7 @@ import (
+ 	"github.com/pinesky/synapse/internal/oracle"
+ 	"github.com/pinesky/synapse/internal/p9000registry"
+ 	"github.com/pinesky/synapse/internal/query"
++	"github.com/pinesky/synapse/internal/testplanitems"
+ 	"github.com/pinesky/synapse/internal/waferstatus"
+ 	"github.com/pinesky/synapse/internal/wpif"
+ )
+@@ -118,6 +119,11 @@ type Service struct {
+ 	// within a lot. 0 (the default) lets the derivation apply its own cap of
+ 	// one, so a caller that never sets it behaves as before.
+ 	retestMaxAttempts int
++
++	// testplanItems resolves the optional testplan items artifact. Nil leaves
++	// testplan_items_ref out of the response; required controls missing-file errors.
++	testplanItems         *testplanitems.Source
++	testplanItemsRequired bool
+ }
+ 
+ // retestMessageStore is the slice of internal/waferstatus.Store this package
+@@ -333,6 +339,17 @@ func WithP9000Registry(reg *p9000registry.Service) Option {
+ 	}
+ }
+ 
++// WithTestplanItems wires the optional testplan items source. A nil source
++// leaves testplan_items_ref disabled; required makes a missing bundle fatal.
++func WithTestplanItems(src *testplanitems.Source, required bool) Option {
++	return func(s *Service) {
++		if src != nil {
++			s.testplanItems = src
++			s.testplanItemsRequired = required
++		}
++	}
++}
++
+ // WithContextCache wires the W-D production context bundle cache.
+ // Absent or nil → buildResponse emits no data.context (fixture mode +
+ // pre-W-D legacy envelope). When present, buildResponse looks up
+diff --git a/internal/query/testplan_items_ref_test.go b/internal/query/testplan_items_ref_test.go
+new file mode 100644
+index 00000000..5a97a777
+--- /dev/null
++++ b/internal/query/testplan_items_ref_test.go
+@@ -0,0 +1,49 @@
++package query
++
++import (
++	"encoding/json"
++	"reflect"
++	"testing"
++)
++
++func TestContextBundleTestplanItemsRefOmittedWhenNil(t *testing.T) {
++	body, err := json.Marshal(ContextBundle{})
++	if err != nil {
++		t.Fatalf("marshal ContextBundle: %v", err)
++	}
++	var fields map[string]json.RawMessage
++	if err := json.Unmarshal(body, &fields); err != nil {
++		t.Fatalf("unmarshal ContextBundle: %v", err)
++	}
++	if _, ok := fields["testplan_items_ref"]; ok {
++		t.Fatalf("nil TestplanItemsRef emitted testplan_items_ref: %s", body)
++	}
++}
++
++func TestContextBundleTestplanItemsRefFields(t *testing.T) {
++	bundle := ContextBundle{TestplanItemsRef: &RegistryArtifactRef{
++		SnapshotToken: "snapshot-1",
++		URI:           "/api/v1/synapse/artifacts/testplan-items/abc123",
++		Encoding:      "identity",
++		SHA256:        "abc123",
++	}}
++	body, err := json.Marshal(bundle)
++	if err != nil {
++		t.Fatalf("marshal ContextBundle: %v", err)
++	}
++	var decoded struct {
++		TestplanItemsRef map[string]string `json:"testplan_items_ref"`
++	}
++	if err := json.Unmarshal(body, &decoded); err != nil {
++		t.Fatalf("unmarshal ContextBundle: %v", err)
++	}
++	want := map[string]string{
++		"snapshot_token": "snapshot-1",
++		"uri":            "/api/v1/synapse/artifacts/testplan-items/abc123",
++		"encoding":       "identity",
++		"sha256":         "abc123",
++	}
++	if !reflect.DeepEqual(decoded.TestplanItemsRef, want) {
++		t.Errorf("testplan_items_ref mismatch:\n got %#v\nwant %#v", decoded.TestplanItemsRef, want)
++	}
++}
+diff --git a/internal/query/types.go b/internal/query/types.go
+index 01970048..9245ac48 100644
+--- a/internal/query/types.go
++++ b/internal/query/types.go
+@@ -224,6 +224,9 @@ type ContextBundle struct {
+ 	ConditionCatalogRef   *RegistryArtifactRef `json:"condition_catalog_ref,omitempty"`
+ 	AlgorithmContractsRef *RegistryArtifactRef `json:"algorithm_contracts_ref,omitempty"`
+ 	ResultHeader          *ResultHeader        `json:"result_header,omitempty"`
++
++	// TestplanItemsRef points at the stored testplan_items_bundle/1 file (opt-in, see ledger.WithTestplanItems). Omitted when nil.
++	TestplanItemsRef *RegistryArtifactRef `json:"testplan_items_ref,omitempty"`
+ }
+ 
+ // ResultHeader carries the blocks cortex writes, unmodified, into
+diff --git a/internal/testplanitems/source.go b/internal/testplanitems/source.go
+new file mode 100644
+index 00000000..d517eac0
+--- /dev/null
++++ b/internal/testplanitems/source.go
+@@ -0,0 +1,148 @@
++package testplanitems
++
++import (
++	"context"
++	"encoding/json"
++	"errors"
++	"fmt"
++	"io"
++	"io/fs"
++	"os"
++	"path/filepath"
++	"strings"
++
++	"github.com/pinesky/synapse/internal/query"
++)
++
++const maxSourceFileBytes = 32 << 20
++
++var (
++	// ErrNotFound reports that neither the partid nor prcsgroup bundle exists.
++	ErrNotFound = errors.New("testplan_items: no file")
++	// ErrBadName reports a path component that is unsafe or outside the contract.
++	ErrBadName = errors.New("testplan items source: bad name")
++	// ErrInvalid reports a source file that is not a valid testplan item bundle.
++	ErrInvalid = errors.New("testplan items source: invalid bundle")
++)
++
++// SafeName rejects names that cannot safely be used as one path component.
++func SafeName(name string) error {
++	reason := ""
++	switch {
++	case name == "":
++		reason = "is empty"
++	case len(name) > 128:
++		reason = "exceeds 128 bytes"
++	case strings.TrimSpace(name) != name:
++		reason = "has leading or trailing whitespace"
++	case strings.HasPrefix(name, "."):
++		reason = "has a leading dot"
++	case strings.Contains(name, ".."):
++		reason = "contains a parent-directory reference"
++	case strings.ContainsAny(name, "/\\"):
++		reason = "contains a path separator"
++	default:
++		for i := 0; i < len(name); i++ {
++			if name[i] <= 0x1f || name[i] == 0x7f {
++				reason = "contains a control character"
++				break
++			}
++		}
++	}
++	if reason != "" {
++		return fmt.Errorf("%w: %q %s", ErrBadName, name, reason)
++	}
++	return nil
++}
++
++// Source resolves final testplan item bundles without modifying the drop tree.
++type Source struct {
++	dir      string
++	fileName string
++	store    *Store
++}
++
++// NewSource returns a filesystem-backed bundle resolver.
++func NewSource(dir, fileName string, store *Store) *Source {
++	return &Source{dir: dir, fileName: fileName, store: store}
++}
++
++// Resolve selects the partid bundle when present, falling back to the
++// prcsgroup bundle only when no regular partid file exists. The selected bundle
++// is validated and stored before its artifact reference is returned.
++func (s *Source) Resolve(ctx context.Context, partid, prcsgroup string) (ref query.RegistryArtifactRef, kind string, err error) {
++	if err := ctx.Err(); err != nil {
++		return query.RegistryArtifactRef{}, "", err
++	}
++	for _, candidate := range []struct {
++		label string
++		value string
++	}{
++		{label: "file_name", value: s.fileName},
++		{label: "prcsgroup", value: prcsgroup},
++		{label: "partid", value: partid},
++	} {
++		if err := SafeName(candidate.value); err != nil {
++			return query.RegistryArtifactRef{}, "", fmt.Errorf("testplan_items.%s: %w", candidate.label, err)
++		}
++	}
++
++	partidPath := filepath.Join(s.dir, prcsgroup, partid, s.fileName)
++	regular, err := sourceRegularFile(partidPath)
++	if err != nil {
++		return query.RegistryArtifactRef{}, "", fmt.Errorf("testplan_items: stat %s: %w", partidPath, err)
++	}
++	path, kind := partidPath, "partid"
++	if !regular {
++		prcsgroupPath := filepath.Join(s.dir, prcsgroup, s.fileName)
++		regular, err = sourceRegularFile(prcsgroupPath)
++		if err != nil {
++			return query.RegistryArtifactRef{}, "", fmt.Errorf("testplan_items: stat %s: %w", prcsgroupPath, err)
++		}
++		if !regular {
++			return query.RegistryArtifactRef{}, "", fmt.Errorf(
++				"%w for partid=%q prcsgroup=%q under %s",
++				ErrNotFound, partid, prcsgroup, s.dir,
++			)
++		}
++		path, kind = prcsgroupPath, "prcsgroup"
++	}
++
++	file, err := os.Open(path)
++	if err != nil {
++		return query.RegistryArtifactRef{}, "", fmt.Errorf("testplan_items: open %s: %w", path, err)
++	}
++	body, readErr := io.ReadAll(io.LimitReader(file, maxSourceFileBytes+1))
++	closeErr := file.Close()
++	if readErr != nil {
++		return query.RegistryArtifactRef{}, "", fmt.Errorf("testplan_items: read %s: %w", path, readErr)
++	}
++	if closeErr != nil {
++		return query.RegistryArtifactRef{}, "", fmt.Errorf("testplan_items: close %s: %w", path, closeErr)
++	}
++	if len(body) > maxSourceFileBytes {
++		return query.RegistryArtifactRef{}, "", fmt.Errorf("%w: %s exceeds 32 MiB", ErrInvalid, path)
++	}
++
++	ref, _, err = s.store.Put(ctx, body)
++	if err != nil {
++		var validationErr *ValidationError
++		var syntaxErr *json.SyntaxError
++		if errors.As(err, &validationErr) || errors.As(err, &syntaxErr) {
++			return query.RegistryArtifactRef{}, "", fmt.Errorf("%w: %s: %v", ErrInvalid, path, err)
++		}
++		return query.RegistryArtifactRef{}, "", err
++	}
++	return ref, kind, nil
++}
++
++func sourceRegularFile(path string) (bool, error) {
++	info, err := os.Lstat(path)
++	if err != nil {
++		if errors.Is(err, fs.ErrNotExist) {
++			return false, nil
++		}
++		return false, err
++	}
++	return info.Mode().IsRegular(), nil
++}
+diff --git a/internal/testplanitems/source_test.go b/internal/testplanitems/source_test.go
+new file mode 100644
+index 00000000..a5ab344d
+--- /dev/null
++++ b/internal/testplanitems/source_test.go
+@@ -0,0 +1,306 @@
++package testplanitems
++
++import (
++	"bytes"
++	"context"
++	"crypto/sha256"
++	"encoding/hex"
++	"encoding/json"
++	"errors"
++	"os"
++	"path/filepath"
++	"reflect"
++	"strconv"
++	"strings"
++	"testing"
++)
++
++func sourceGoldenBundle(t *testing.T) []byte {
++	t.Helper()
++	body, err := os.ReadFile("testdata/golden_bundle.json")
++	if err != nil {
++		t.Fatalf("read golden bundle: %v", err)
++	}
++	return body
++}
++
++func sourceDerivedBundle(t *testing.T) []byte {
++	t.Helper()
++	body := sourceGoldenBundle(t)
++	derived := bytes.Replace(
++		body,
++		[]byte(`"item_key": "TEG_M01.NFET_01.NOM.VT"`),
++		[]byte(`"item_key": "TEG_M01.NFET_01.NOM.VT2"`),
++		1,
++	)
++	if bytes.Equal(body, derived) {
++		t.Fatal("derived bundle did not change the first item_key")
++	}
++	return derived
++}
++
++func writeSourceFixture(t *testing.T, path string, body []byte) {
++	t.Helper()
++	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
++		t.Fatalf("mkdir %s: %v", filepath.Dir(path), err)
++	}
++	if err := os.WriteFile(path, body, 0o600); err != nil {
++		t.Fatalf("write %s: %v", path, err)
++	}
++}
++
++func sourceCompactAndSHA(t *testing.T, body []byte) ([]byte, string) {
++	t.Helper()
++	var compact bytes.Buffer
++	if err := json.Compact(&compact, body); err != nil {
++		t.Fatalf("compact bundle: %v", err)
++	}
++	sum := sha256.Sum256(compact.Bytes())
++	return compact.Bytes(), hex.EncodeToString(sum[:])
++}
++
++func TestSourceResolvePartidFile(t *testing.T) {
++	root := t.TempDir()
++	store := New(t.TempDir())
++	body := sourceGoldenBundle(t)
++	writeSourceFixture(t, filepath.Join(root, "G1", "P1", "testplan_items.json"), body)
++
++	ref, kind, err := NewSource(root, "testplan_items.json", store).Resolve(context.Background(), "P1", "G1")
++	if err != nil {
++		t.Fatalf("Resolve() error = %v", err)
++	}
++	if kind != "partid" {
++		t.Errorf("Resolve() kind = %q, want partid", kind)
++	}
++	compact, wantSHA := sourceCompactAndSHA(t, body)
++	if ref.SHA256 != wantSHA {
++		t.Errorf("Resolve() SHA256 = %q, want %q", ref.SHA256, wantSHA)
++	}
++	stored, err := store.Read(context.Background(), ref.SHA256)
++	if err != nil {
++		t.Fatalf("Read() error = %v", err)
++	}
++	if !bytes.Equal(stored, compact) {
++		t.Error("stored bytes differ from the compacted partid file")
++	}
++	if !strings.HasPrefix(ref.URI, ArtifactURIPrefix) {
++		t.Errorf("Resolve() URI = %q, want prefix %q", ref.URI, ArtifactURIPrefix)
++	}
++	if _, err := json.Marshal(ref); err != nil {
++		t.Errorf("artifact reference is not JSON encodable: %v", err)
++	}
++}
++
++func TestSourceResolvePrefersPartidFile(t *testing.T) {
++	root := t.TempDir()
++	store := New(t.TempDir())
++	partidBody := sourceGoldenBundle(t)
++	prcsgroupBody := sourceDerivedBundle(t)
++	writeSourceFixture(t, filepath.Join(root, "G1", "P1", "testplan_items.json"), partidBody)
++	writeSourceFixture(t, filepath.Join(root, "G1", "testplan_items.json"), prcsgroupBody)
++
++	ref, kind, err := NewSource(root, "testplan_items.json", store).Resolve(context.Background(), "P1", "G1")
++	if err != nil {
++		t.Fatalf("Resolve() error = %v", err)
++	}
++	if kind != "partid" {
++		t.Errorf("Resolve() kind = %q, want partid", kind)
++	}
++	_, wantSHA := sourceCompactAndSHA(t, partidBody)
++	if ref.SHA256 != wantSHA {
++		t.Errorf("Resolve() SHA256 = %q, want partid file SHA %q", ref.SHA256, wantSHA)
++	}
++}
++
++func TestSourceResolvePrcsgroupFallback(t *testing.T) {
++	root := t.TempDir()
++	store := New(t.TempDir())
++	body := sourceGoldenBundle(t)
++	writeSourceFixture(t, filepath.Join(root, "G1", "testplan_items.json"), body)
++
++	ref, kind, err := NewSource(root, "testplan_items.json", store).Resolve(context.Background(), "P1", "G1")
++	if err != nil {
++		t.Fatalf("Resolve() error = %v", err)
++	}
++	if kind != "prcsgroup" {
++		t.Errorf("Resolve() kind = %q, want prcsgroup", kind)
++	}
++	_, wantSHA := sourceCompactAndSHA(t, body)
++	if ref.SHA256 != wantSHA {
++		t.Errorf("Resolve() SHA256 = %q, want %q", ref.SHA256, wantSHA)
++	}
++}
++
++func TestSourceResolveNotFound(t *testing.T) {
++	root := t.TempDir()
++	store := New(t.TempDir())
++	_, _, err := NewSource(root, "testplan_items.json", store).Resolve(context.Background(), "PART-X", "GRP-Y")
++	if !errors.Is(err, ErrNotFound) {
++		t.Fatalf("Resolve() error = %v, want ErrNotFound", err)
++	}
++	for _, want := range []string{"PART-X", "GRP-Y", root} {
++		if !strings.Contains(err.Error(), want) {
++			t.Errorf("Resolve() error = %q, want it to contain %q", err, want)
++		}
++	}
++}
++
++func TestSourceResolveInvalidPartidDoesNotFallBack(t *testing.T) {
++	wrongSchema := bytes.Replace(
++		sourceGoldenBundle(t),
++		[]byte(`"schema": "testplan_items_bundle/1"`),
++		[]byte(`"schema": "wrong/1"`),
++		1,
++	)
++	tests := []struct {
++		name string
++		body []byte
++	}{
++		{name: "malformed_json", body: []byte("{not json")},
++		{name: "wrong_schema", body: wrongSchema},
++	}
++	for _, tc := range tests {
++		t.Run(tc.name, func(t *testing.T) {
++			root := t.TempDir()
++			store := New(t.TempDir())
++			writeSourceFixture(t, filepath.Join(root, "G1", "P1", "testplan_items.json"), tc.body)
++			writeSourceFixture(t, filepath.Join(root, "G1", "testplan_items.json"), sourceGoldenBundle(t))
++
++			_, _, err := NewSource(root, "testplan_items.json", store).Resolve(context.Background(), "P1", "G1")
++			if !errors.Is(err, ErrInvalid) {
++				t.Fatalf("Resolve() error = %v, want ErrInvalid", err)
++			}
++			if errors.Is(err, ErrNotFound) {
++				t.Errorf("Resolve() error = %v, must not fall back to not found", err)
++			}
++		})
++	}
++}
++
++func TestSourceResolveCustomFileName(t *testing.T) {
++	t.Run("custom_file_is_selected", func(t *testing.T) {
++		root := t.TempDir()
++		store := New(t.TempDir())
++		body := sourceGoldenBundle(t)
++		writeSourceFixture(t, filepath.Join(root, "G1", "P1", "plan.json"), body)
++		writeSourceFixture(t, filepath.Join(root, "G1", "P1", "testplan_items.json"), sourceDerivedBundle(t))
++		writeSourceFixture(t, filepath.Join(root, "G1", "testplan_items.json"), sourceDerivedBundle(t))
++
++		ref, kind, err := NewSource(root, "plan.json", store).Resolve(context.Background(), "P1", "G1")
++		if err != nil {
++			t.Fatalf("Resolve() error = %v", err)
++		}
++		if kind != "partid" {
++			t.Errorf("Resolve() kind = %q, want partid", kind)
++		}
++		_, wantSHA := sourceCompactAndSHA(t, body)
++		if ref.SHA256 != wantSHA {
++			t.Errorf("Resolve() SHA256 = %q, want plan.json SHA %q", ref.SHA256, wantSHA)
++		}
++	})
++
++	t.Run("default_files_are_ignored", func(t *testing.T) {
++		root := t.TempDir()
++		store := New(t.TempDir())
++		writeSourceFixture(t, filepath.Join(root, "G1", "P1", "testplan_items.json"), sourceGoldenBundle(t))
++		writeSourceFixture(t, filepath.Join(root, "G1", "testplan_items.json"), sourceGoldenBundle(t))
++
++		_, _, err := NewSource(root, "plan.json", store).Resolve(context.Background(), "P1", "G1")
++		if !errors.Is(err, ErrNotFound) {
++			t.Fatalf("Resolve() error = %v, want ErrNotFound", err)
++		}
++	})
++}
++
++func TestSourceResolveRejectsBadNames(t *testing.T) {
++	badNames := []string{"", "a/b", "..", "a..b", ".hidden", `a\b`, "a\x00b", strings.Repeat("a", 129), " x", "x "}
++	for i, name := range badNames {
++		t.Run("partid_"+strconv.Itoa(i), func(t *testing.T) {
++			source := NewSource(t.TempDir(), "testplan_items.json", New(t.TempDir()))
++			_, _, err := source.Resolve(context.Background(), name, "G1")
++			if !errors.Is(err, ErrBadName) {
++				t.Fatalf("Resolve() partid=%q error = %v, want ErrBadName", name, err)
++			}
++		})
++		t.Run("prcsgroup_"+strconv.Itoa(i), func(t *testing.T) {
++			source := NewSource(t.TempDir(), "testplan_items.json", New(t.TempDir()))
++			_, _, err := source.Resolve(context.Background(), "P1", name)
++			if !errors.Is(err, ErrBadName) {
++				t.Fatalf("Resolve() prcsgroup=%q error = %v, want ErrBadName", name, err)
++			}
++		})
++	}
++
++	for _, fileName := range []string{"a/b", "../x"} {
++		t.Run("file_name_"+fileName, func(t *testing.T) {
++			source := NewSource(t.TempDir(), fileName, New(t.TempDir()))
++			_, _, err := source.Resolve(context.Background(), "P1", "G1")
++			if !errors.Is(err, ErrBadName) {
++				t.Fatalf("Resolve() file_name=%q error = %v, want ErrBadName", fileName, err)
++			}
++		})
++	}
++}
++
++func TestSourceResolveRejectsTraversalOutsideRoot(t *testing.T) {
++	base := t.TempDir()
++	root := filepath.Join(base, "root")
++	if err := os.MkdirAll(root, 0o755); err != nil {
++		t.Fatalf("mkdir root: %v", err)
++	}
++	writeSourceFixture(t, filepath.Join(base, "outside", "testplan_items.json"), sourceGoldenBundle(t))
++	source := NewSource(root, "testplan_items.json", New(t.TempDir()))
++
++	tests := []struct {
++		name      string
++		partid    string
++		prcsgroup string
++	}{
++		{name: "partid_parent", partid: "..", prcsgroup: "outside"},
++		{name: "prcsgroup_parent", partid: "P1", prcsgroup: "../outside"},
++	}
++	for _, tc := range tests {
++		t.Run(tc.name, func(t *testing.T) {
++			_, _, err := source.Resolve(context.Background(), tc.partid, tc.prcsgroup)
++			if !errors.Is(err, ErrBadName) {
++				t.Fatalf("Resolve() error = %v, want ErrBadName", err)
++			}
++		})
++	}
++}
++
++func TestSourceResolveDoesNotWriteUnderRoot(t *testing.T) {
++	root := t.TempDir()
++	store := New(t.TempDir())
++	writeSourceFixture(t, filepath.Join(root, "G1", "P1", "testplan_items.json"), sourceGoldenBundle(t))
++	before := sourceRootListing(t, root)
++
++	_, _, err := NewSource(root, "testplan_items.json", store).Resolve(context.Background(), "P1", "G1")
++	if err != nil {
++		t.Fatalf("Resolve() error = %v", err)
++	}
++	after := sourceRootListing(t, root)
++	if !reflect.DeepEqual(after, before) {
++		t.Errorf("files under root changed: before %v, after %v", before, after)
++	}
++}
++
++func sourceRootListing(t *testing.T, root string) []string {
++	t.Helper()
++	var entries []string
++	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
++		if err != nil {
++			return err
++		}
++		rel, err := filepath.Rel(root, path)
++		if err != nil {
++			return err
++		}
++		entries = append(entries, rel)
++		return nil
++	})
++	if err != nil {
++		t.Fatalf("walk %s: %v", root, err)
++	}
++	return entries
++}
+diff --git a/internal/testplanitems/store.go b/internal/testplanitems/store.go
+new file mode 100644
+index 00000000..33ed72f2
+--- /dev/null
++++ b/internal/testplanitems/store.go
+@@ -0,0 +1,129 @@
++// Package testplanitems stores validated testplan item bundles by content hash.
++package testplanitems
++
++import (
++	"bytes"
++	"context"
++	"crypto/sha256"
++	"encoding/hex"
++	"encoding/json"
++	"errors"
++	"fmt"
++	"io/fs"
++	"os"
++	"path/filepath"
++
++	"github.com/pinesky/synapse/internal/query"
++)
++
++const (
++	// ArtifactURIPrefix is the HTTP location prefix for stored bundles.
++	ArtifactURIPrefix = "/api/v1/synapse/artifacts/testplan-items/"
++	// EncodingIdentity identifies unmodified JSON bytes.
++	EncodingIdentity = "identity"
++)
++
++// ErrInvalidSHA identifies a malformed content address.
++var ErrInvalidSHA = errors.New("invalid testplan items SHA256")
++
++// Store is a file-backed content-addressed store for testplan item bundles.
++type Store struct {
++	rootPath string
++}
++
++// New creates a store rooted at root.
++func New(root string) *Store {
++	return &Store{rootPath: root}
++}
++
++// Put validates and stores body, returning its artifact reference and whether
++// this call created the stored file.
++func (s *Store) Put(ctx context.Context, body []byte) (query.RegistryArtifactRef, bool, error) {
++	if err := ctx.Err(); err != nil {
++		return query.RegistryArtifactRef{}, false, err
++	}
++	if err := Validate(body); err != nil {
++		return query.RegistryArtifactRef{}, false, err
++	}
++
++	var compact bytes.Buffer
++	if err := json.Compact(&compact, body); err != nil {
++		return query.RegistryArtifactRef{}, false, err
++	}
++	sum := sha256.Sum256(compact.Bytes())
++	sha := hex.EncodeToString(sum[:])
++	path := s.pathFor(sha)
++	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
++		return query.RegistryArtifactRef{}, false, err
++	}
++	if _, err := os.Stat(path); err == nil {
++		return artifactRef(sha), false, nil
++	} else if !errors.Is(err, fs.ErrNotExist) {
++		return query.RegistryArtifactRef{}, false, err
++	}
++
++	tmp, err := os.CreateTemp(filepath.Dir(path), "."+sha+".*.tmp")
++	if err != nil {
++		return query.RegistryArtifactRef{}, false, err
++	}
++	tmpPath := tmp.Name()
++	keep := false
++	defer func() {
++		if !keep {
++			_ = os.Remove(tmpPath)
++		}
++	}()
++	if _, err := tmp.Write(compact.Bytes()); err != nil {
++		_ = tmp.Close()
++		return query.RegistryArtifactRef{}, false, err
++	}
++	if err := tmp.Sync(); err != nil {
++		_ = tmp.Close()
++		return query.RegistryArtifactRef{}, false, err
++	}
++	if err := tmp.Close(); err != nil {
++		return query.RegistryArtifactRef{}, false, err
++	}
++	if err := os.Rename(tmpPath, path); err != nil {
++		return query.RegistryArtifactRef{}, false, err
++	}
++	keep = true
++	return artifactRef(sha), true, nil
++}
++
++// Read returns the stored bytes for sha without interpreting them.
++func (s *Store) Read(ctx context.Context, sha string) ([]byte, error) {
++	if err := ctx.Err(); err != nil {
++		return nil, err
++	}
++	if !ValidSHA(sha) {
++		return nil, fmt.Errorf("%w: %q", ErrInvalidSHA, sha)
++	}
++	return os.ReadFile(s.pathFor(sha))
++}
++
++// ValidSHA reports whether sha is exactly 64 lowercase hexadecimal characters.
++func ValidSHA(sha string) bool {
++	if len(sha) != sha256.Size*2 {
++		return false
++	}
++	for _, c := range []byte(sha) {
++		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
++			return false
++		}
++	}
++	return true
++}
++
++func (s *Store) pathFor(sha string) string {
++	return filepath.Join(s.rootPath, "testplan_items", "sha256", sha[:2], sha+".json")
++}
++
++func artifactRef(sha string) query.RegistryArtifactRef {
++	return query.RegistryArtifactRef{
++		SnapshotToken: sha,
++		URI:           ArtifactURIPrefix + sha,
++		Encoding:      EncodingIdentity,
++		SHA256:        sha,
++	}
++}
+diff --git a/internal/testplanitems/store_test.go b/internal/testplanitems/store_test.go
+new file mode 100644
+index 00000000..3c2ec806
+--- /dev/null
++++ b/internal/testplanitems/store_test.go
+@@ -0,0 +1,143 @@
++package testplanitems
++
++import (
++	"bytes"
++	"context"
++	"crypto/sha256"
++	"encoding/hex"
++	"encoding/json"
++	"errors"
++	"io/fs"
++	"os"
++	"path/filepath"
++	"strings"
++	"testing"
++)
++
++const compactBundle = `{"schema":"testplan_items_bundle/1","testplan_items":{"schema":"testplan_items/1","items":[{"item_key":"M1.D1.NOM.VT","seq":1,"outputs":[{"name":"D1~VT_NOM","code":"VT","source_key":"VT_LIN","enabled":true},{"name":"D1~VTSAT_NOM","code":"VTSAT","source_key":"VT_SAT","enabled":false}]}]},"type_catalog":{"schema":"type_catalog/1","types":{}}}`
++
++const compactBundleSHA = "d99f5c7843b569f0ab7942b2774edc5063ca7f1f4e16a372335cbb4d7bb24c44"
++
++func TestStorePutRead(t *testing.T) {
++	root := t.TempDir()
++	store := New(root)
++
++	ref, created, err := store.Put(context.Background(), []byte(compactBundle))
++	if err != nil {
++		t.Fatalf("Put() error = %v", err)
++	}
++	if !created {
++		t.Fatal("Put() created = false, want true")
++	}
++	if ref.SHA256 != compactBundleSHA {
++		t.Errorf("Put() SHA256 = %q, want %q", ref.SHA256, compactBundleSHA)
++	}
++	if ref.SnapshotToken != compactBundleSHA {
++		t.Errorf("Put() SnapshotToken = %q, want %q", ref.SnapshotToken, compactBundleSHA)
++	}
++	if ref.URI != ArtifactURIPrefix+compactBundleSHA {
++		t.Errorf("Put() URI = %q, want %q", ref.URI, ArtifactURIPrefix+compactBundleSHA)
++	}
++	if ref.Encoding != EncodingIdentity {
++		t.Errorf("Put() Encoding = %q, want %q", ref.Encoding, EncodingIdentity)
++	}
++
++	got, err := store.Read(context.Background(), compactBundleSHA)
++	if err != nil {
++		t.Fatalf("Read() error = %v", err)
++	}
++	if string(got) != compactBundle {
++		t.Errorf("Read() = %s, want %s", got, compactBundle)
++	}
++	path := filepath.Join(root, "testplan_items", "sha256", "d9", compactBundleSHA+".json")
++	if _, err := os.Stat(path); err != nil {
++		t.Errorf("stored file: %v", err)
++	}
++
++	second, created, err := store.Put(context.Background(), []byte(compactBundle))
++	if err != nil {
++		t.Fatalf("second Put() error = %v", err)
++	}
++	if created {
++		t.Error("second Put() created = true, want false")
++	}
++	if second != ref {
++		t.Errorf("second Put() ref = %+v, want %+v", second, ref)
++	}
++
++	var indented bytes.Buffer
++	if err := json.Indent(&indented, []byte(compactBundle), "", "  "); err != nil {
++		t.Fatalf("json.Indent() error = %v", err)
++	}
++	third, created, err := store.Put(context.Background(), indented.Bytes())
++	if err != nil {
++		t.Fatalf("indented Put() error = %v", err)
++	}
++	if created {
++		t.Error("indented Put() created = true, want false")
++	}
++	if third != ref {
++		t.Errorf("indented Put() ref = %+v, want %+v", third, ref)
++	}
++}
++
++func TestStoreGoldenBundle(t *testing.T) {
++	body, err := os.ReadFile("testdata/golden_bundle.json")
++	if err != nil {
++		t.Fatalf("read golden bundle: %v", err)
++	}
++	var compact bytes.Buffer
++	if err := json.Compact(&compact, body); err != nil {
++		t.Fatalf("compact golden bundle: %v", err)
++	}
++	sum := sha256.Sum256(compact.Bytes())
++	wantSHA := hex.EncodeToString(sum[:])
++
++	store := New(t.TempDir())
++	ref, created, err := store.Put(context.Background(), body)
++	if err != nil {
++		t.Fatalf("Put() error = %v", err)
++	}
++	if !created {
++		t.Fatal("Put() created = false, want true")
++	}
++	if ref.SHA256 != wantSHA {
++		t.Errorf("Put() SHA256 = %q, want %q", ref.SHA256, wantSHA)
++	}
++	got, err := store.Read(context.Background(), wantSHA)
++	if err != nil {
++		t.Fatalf("Read() error = %v", err)
++	}
++	if !bytes.Equal(got, compact.Bytes()) {
++		t.Error("Read() bytes differ from compacted golden bundle")
++	}
++}
++
++func TestStoreReadRejectsInvalidSHA(t *testing.T) {
++	store := New(t.TempDir())
++	for _, sha := range []string{"abc", strings.Repeat("A", 64)} {
++		t.Run(sha, func(t *testing.T) {
++			_, err := store.Read(context.Background(), sha)
++			if !errors.Is(err, ErrInvalidSHA) {
++				t.Errorf("Read() error = %v, want ErrInvalidSHA", err)
++			}
++		})
++	}
++}
++
++func TestStoreReadUnknownSHA(t *testing.T) {
++	store := New(t.TempDir())
++	_, err := store.Read(context.Background(), strings.Repeat("0", 64))
++	if !errors.Is(err, fs.ErrNotExist) {
++		t.Errorf("Read() error = %v, want fs.ErrNotExist", err)
++	}
++}
++
++func TestStorePutCancelledContext(t *testing.T) {
++	ctx, cancel := context.WithCancel(context.Background())
++	cancel()
++	store := New(t.TempDir())
++	if _, _, err := store.Put(ctx, []byte(compactBundle)); err == nil {
++		t.Fatal("Put() error = nil, want cancelled context error")
++	}
++}
+diff --git a/internal/testplanitems/testdata/golden_bundle.json b/internal/testplanitems/testdata/golden_bundle.json
+new file mode 100644
+index 00000000..299ce37a
+--- /dev/null
++++ b/internal/testplanitems/testdata/golden_bundle.json
+@@ -0,0 +1,1951 @@
++{
++  "schema": "testplan_items_bundle/1",
++  "testplan_items": {
++    "schema": "testplan_items/1",
++    "items": [
++      {
++        "item_key": "TEG_M01.NFET_01.NOM.VT",
++        "seq": 1,
++        "module": "TEG_M01",
++        "dut": "NFET_01",
++        "group": "NOM",
++        "dut_type": "FET",
++        "subtype": null,
++        "meas_code": "VT",
++        "sdk_algorithm": "threshold_search_fet8",
++        "outputs": [
++          {
++            "code": "VTLIN",
++            "name": "NFET_01~VTLIN_NOM",
++            "source_key": "VT_LIN",
++            "enabled": true
++          },
++          {
++            "code": "VTSAT",
++            "name": "NFET_01~VTSAT_NOM",
++            "source_key": "VT_SAT",
++            "enabled": true
++          }
++        ],
++        "resolved_values": {
++          "DRAIN_PIN": "1",
++          "GATE_PIN": "2",
++          "SOURCE_PIN": "3",
++          "BULK_PIN": "4",
++          "VD_LIN": 0.05,
++          "VD_SAT": 0.8,
++          "VG_START": 0.0,
++          "VG_STOP": 0.8,
++          "I_TARGET": 1e-06,
++          "W": 1.0,
++          "L": 0.1,
++          "Num": 1,
++          "SEARCH_MODE": "BOTH",
++          "ID_COMP": 0.001,
++          "IG_COMP": 0.001,
++          "DELAY_S": 0.001,
++          "INTEGRATION": "SHORT"
++        },
++        "param_owners": {
++          "VD_LIN": "device",
++          "VD_SAT": "device",
++          "VG_START": "device",
++          "VG_STOP": "device",
++          "I_TARGET": "device",
++          "W": "device",
++          "L": "device",
++          "Num": "device",
++          "SEARCH_MODE": "device",
++          "ID_COMP": "test",
++          "IG_COMP": "test",
++          "DELAY_S": "test",
++          "INTEGRATION": "test"
++        }
++      },
++      {
++        "item_key": "TEG_M01.NFET_01.NOM.IDLIN",
++        "seq": 2,
++        "module": "TEG_M01",
++        "dut": "NFET_01",
++        "group": "NOM",
++        "dut_type": "FET",
++        "subtype": null,
++        "meas_code": "IDLIN",
++        "sdk_algorithm": "iv_multi_bias_fet_8",
++        "outputs": [
++          {
++            "code": "IODLIN1",
++            "name": "NFET_01~IODLIN1_NOM",
++            "source_key": "ID_POINT01",
++            "enabled": true
++          },
++          {
++            "code": "IODLIN2",
++            "name": "NFET_01~IODLIN2_NOM",
++            "source_key": "ID_POINT02",
++            "enabled": true
++          },
++          {
++            "code": "IODLIN3",
++            "name": "NFET_01~IODLIN3_NOM",
++            "source_key": "ID_POINT03",
++            "enabled": true
++          }
++        ],
++        "resolved_values": {
++          "DRAIN_PIN": "1",
++          "GATE_PIN": "2",
++          "SOURCE_PIN": "3",
++          "BULK_PIN": "4",
++          "POINT_COUNT": 3,
++          "ID_COMP": 0.001,
++          "IG_COMP": 0.001,
++          "DELAY_S": 0.001,
++          "INTEGRATION": "SHORT",
++          "VD": "0.05",
++          "VG": "0.8",
++          "VS": "0",
++          "VB": "0"
++        },
++        "param_owners": {
++          "POINT_COUNT": "test",
++          "ID_COMP": "test",
++          "IG_COMP": "test",
++          "DELAY_S": "test",
++          "INTEGRATION": "test",
++          "VD": "device",
++          "VG": "device",
++          "VS": "device",
++          "VB": "device"
++        }
++      },
++      {
++        "item_key": "TEG_M01.NFET_01.NOM.IOFF",
++        "seq": 3,
++        "module": "TEG_M01",
++        "dut": "NFET_01",
++        "group": "NOM",
++        "dut_type": "FET",
++        "subtype": null,
++        "meas_code": "IOFF",
++        "sdk_algorithm": "dc_parametric_pin_table",
++        "outputs": [
++          {
++            "code": "IDOFF",
++            "name": "NFET_01~IDOFF_NOM",
++            "source_key": "MEAS_VALUE01",
++            "enabled": true
++          },
++          {
++            "code": "IGOFF",
++            "name": "NFET_01~IGOFF_NOM",
++            "source_key": "MEAS_VALUE02",
++            "enabled": true
++          },
++          {
++            "code": "ISOFF",
++            "name": "NFET_01~ISOFF_NOM",
++            "source_key": "MEAS_VALUE03",
++            "enabled": true
++          },
++          {
++            "code": "IBOFF",
++            "name": "NFET_01~IBOFF_NOM",
++            "source_key": "MEAS_VALUE04",
++            "enabled": true
++          }
++        ],
++        "resolved_values": {
++          "PIN01": "1",
++          "PIN02": "2",
++          "PIN03": "3",
++          "PIN04": "4",
++          "FORCE_VALUE": "0.8,0,0,0",
++          "MODE": "FVMI,FVMI,FVMI,FVMI",
++          "FORCE_COMP": "1E-1,1E-1,1E-1,1E-1",
++          "MEAS_RANGE": "1E-6,1E-6,1E-6,1E-6",
++          "INTEGRATION": "SHORT,SHORT,SHORT,SHORT",
++          "INSTRUMENT": "PSMU,PSMU,PSMU,PSMU",
++          "DELAY_S": 0.001
++        },
++        "param_owners": {
++          "FORCE_VALUE": "device",
++          "MODE": "test",
++          "FORCE_COMP": "test",
++          "MEAS_RANGE": "test",
++          "INTEGRATION": "test",
++          "INSTRUMENT": "test",
++          "DELAY_S": "test"
++        }
++      },
++      {
++        "item_key": "TEG_M01.NFET_01.NOM.IDSAT",
++        "seq": 4,
++        "module": "TEG_M01",
++        "dut": "NFET_01",
++        "group": "NOM",
++        "dut_type": "FET",
++        "subtype": null,
++        "meas_code": "IDSAT",
++        "sdk_algorithm": "iv_multi_bias_fet_8",
++        "outputs": [
++          {
++            "code": "IODSAT1",
++            "name": "NFET_01~IODSAT1_NOM",
++            "source_key": "ID_POINT01",
++            "enabled": true
++          },
++          {
++            "code": "IODSAT2",
++            "name": "NFET_01~IODSAT2_NOM",
++            "source_key": "ID_POINT02",
++            "enabled": true
++          },
++          {
++            "code": "IODSAT3",
++            "name": "NFET_01~IODSAT3_NOM",
++            "source_key": "ID_POINT03",
++            "enabled": true
++          }
++        ],
++        "resolved_values": {
++          "DRAIN_PIN": "1",
++          "GATE_PIN": "2",
++          "SOURCE_PIN": "3",
++          "BULK_PIN": "4",
++          "POINT_COUNT": 3,
++          "ID_COMP": 0.001,
++          "IG_COMP": 0.001,
++          "DELAY_S": 0.001,
++          "INTEGRATION": "SHORT",
++          "VD": "0.8",
++          "VG": "0.8",
++          "VS": "0",
++          "VB": "0"
++        },
++        "param_owners": {
++          "POINT_COUNT": "test",
++          "ID_COMP": "test",
++          "IG_COMP": "test",
++          "DELAY_S": "test",
++          "INTEGRATION": "test",
++          "VD": "device",
++          "VG": "device",
++          "VS": "device",
++          "VB": "device"
++        }
++      },
++      {
++        "item_key": "TEG_M01.NFET_01.NOM.IOFF_NEG",
++        "seq": 5,
++        "module": "TEG_M01",
++        "dut": "NFET_01",
++        "group": "NOM",
++        "dut_type": "FET",
++        "subtype": null,
++        "meas_code": "IOFF",
++        "sdk_algorithm": "dc_parametric_pin_table",
++        "outputs": [
++          {
++            "code": "IDOFF",
++            "name": "NFET_01~IDOFF_NOM",
++            "source_key": "MEAS_VALUE01",
++            "enabled": true
++          },
++          {
++            "code": "IGOFF",
++            "name": "NFET_01~IGOFF_NOM",
++            "source_key": "MEAS_VALUE02",
++            "enabled": true
++          },
++          {
++            "code": "ISOFF",
++            "name": "NFET_01~ISOFF_NOM",
++            "source_key": "MEAS_VALUE03",
++            "enabled": true
++          },
++          {
++            "code": "IBOFF",
++            "name": "NFET_01~IBOFF_NOM",
++            "source_key": "MEAS_VALUE04",
++            "enabled": true
++          }
++        ],
++        "resolved_values": {
++          "PIN01": "1",
++          "PIN02": "2",
++          "PIN03": "3",
++          "PIN04": "4",
++          "FORCE_VALUE": "0.8,-0.1,0,0",
++          "MODE": "FVMI,FVMI,FVMI,FVMI",
++          "FORCE_COMP": "1E-1,1E-1,1E-1,1E-1",
++          "MEAS_RANGE": "1E-6,1E-6,1E-6,1E-6",
++          "INTEGRATION": "SHORT,SHORT,SHORT,SHORT",
++          "INSTRUMENT": "PSMU,PSMU,PSMU,PSMU",
++          "DELAY_S": 0.001
++        },
++        "param_owners": {
++          "FORCE_VALUE": "device",
++          "MODE": "test",
++          "FORCE_COMP": "test",
++          "MEAS_RANGE": "test",
++          "INTEGRATION": "test",
++          "INSTRUMENT": "test",
++          "DELAY_S": "test"
++        }
++      },
++      {
++        "item_key": "TEG_M01.NFET_01.HV.IOFF",
++        "seq": 6,
++        "module": "TEG_M01",
++        "dut": "NFET_01",
++        "group": "HV",
++        "dut_type": "FET",
++        "subtype": null,
++        "meas_code": "IOFF",
++        "sdk_algorithm": "dc_parametric_pin_table",
++        "outputs": [
++          {
++            "code": "IDOFF",
++            "name": "NFET_01~IDOFF_HV",
++            "source_key": "MEAS_VALUE01",
++            "enabled": true
++          },
++          {
++            "code": "IGOFF",
++            "name": "NFET_01~IGOFF_HV",
++            "source_key": "MEAS_VALUE02",
++            "enabled": true
++          },
++          {
++            "code": "ISOFF",
++            "name": "NFET_01~ISOFF_HV",
++            "source_key": "MEAS_VALUE03",
++            "enabled": true
++          },
++          {
++            "code": "IBOFF",
++            "name": "NFET_01~IBOFF_HV",
++            "source_key": "MEAS_VALUE04",
++            "enabled": true
++          }
++        ],
++        "resolved_values": {
++          "PIN01": "1",
++          "PIN02": "2",
++          "PIN03": "3",
++          "PIN04": "4",
++          "FORCE_VALUE": "1.1,0,0,0",
++          "MODE": "FVMI,FVMI,FVMI,FVMI",
++          "FORCE_COMP": "1E-1,1E-1,1E-1,1E-1",
++          "MEAS_RANGE": "1E-6,1E-6,1E-6,1E-6",
++          "INTEGRATION": "SHORT,SHORT,SHORT,SHORT",
++          "INSTRUMENT": "PSMU,PSMU,PSMU,PSMU",
++          "DELAY_S": 0.001
++        },
++        "param_owners": {
++          "FORCE_VALUE": "device",
++          "MODE": "test",
++          "FORCE_COMP": "test",
++          "MEAS_RANGE": "test",
++          "INTEGRATION": "test",
++          "INSTRUMENT": "test",
++          "DELAY_S": "test"
++        }
++      },
++      {
++        "item_key": "TEG_M01.NFET_01.HV.VT",
++        "seq": 7,
++        "module": "TEG_M01",
++        "dut": "NFET_01",
++        "group": "HV",
++        "dut_type": "FET",
++        "subtype": null,
++        "meas_code": "VT",
++        "sdk_algorithm": "threshold_search_fet8",
++        "outputs": [
++          {
++            "code": "VTLIN",
++            "name": "NFET_01~VTLIN_HV",
++            "source_key": "VT_LIN",
++            "enabled": true
++          },
++          {
++            "code": "VTSAT",
++            "name": "NFET_01~VTSAT_HV",
++            "source_key": "VT_SAT",
++            "enabled": true
++          }
++        ],
++        "resolved_values": {
++          "DRAIN_PIN": "1",
++          "GATE_PIN": "2",
++          "SOURCE_PIN": "3",
++          "BULK_PIN": "4",
++          "VD_LIN": 0.05,
++          "VD_SAT": 1.1,
++          "VG_START": 0.0,
++          "VG_STOP": 1.1,
++          "I_TARGET": 1e-06,
++          "W": 1.0,
++          "L": 0.1,
++          "Num": 1,
++          "SEARCH_MODE": "BOTH",
++          "ID_COMP": 0.002,
++          "IG_COMP": 0.001,
++          "DELAY_S": 0.001,
++          "INTEGRATION": "SHORT"
++        },
++        "param_owners": {
++          "VD_LIN": "device",
++          "VD_SAT": "device",
++          "VG_START": "device",
++          "VG_STOP": "device",
++          "I_TARGET": "device",
++          "W": "device",
++          "L": "device",
++          "Num": "device",
++          "SEARCH_MODE": "device",
++          "ID_COMP": "test",
++          "IG_COMP": "test",
++          "DELAY_S": "test",
++          "INTEGRATION": "test"
++        }
++      },
++      {
++        "item_key": "TEG_M01.NFET_01.HV.SS",
++        "seq": 8,
++        "module": "TEG_M01",
++        "dut": "NFET_01",
++        "group": "HV",
++        "dut_type": "FET",
++        "subtype": null,
++        "meas_code": "SS",
++        "sdk_algorithm": "iv_multi_bias_fet_8",
++        "outputs": [
++          {
++            "code": "IS1",
++            "name": "NFET_01~IS1_HV",
++            "source_key": "IS_POINT01",
++            "enabled": true
++          },
++          {
++            "code": "IS2",
++            "name": "NFET_01~IS2_HV",
++            "source_key": "IS_POINT02",
++            "enabled": true
++          }
++        ],
++        "resolved_values": {
++          "DRAIN_PIN": "1",
++          "GATE_PIN": "2",
++          "SOURCE_PIN": "3",
++          "BULK_PIN": "4",
++          "POINT_COUNT": 2,
++          "ID_COMP": 0.001,
++          "IG_COMP": 0.001,
++          "DELAY_S": 0.001,
++          "INTEGRATION": "SHORT",
++          "VD": "0.05",
++          "VG": "0",
++          "VS": "0",
++          "VB": "0"
++        },
++        "param_owners": {
++          "POINT_COUNT": "test",
++          "ID_COMP": "test",
++          "IG_COMP": "test",
++          "DELAY_S": "test",
++          "INTEGRATION": "test",
++          "VD": "device",
++          "VG": "device",
++          "VS": "device",
++          "VB": "device"
++        }
++      },
++      {
++        "item_key": "TEG_M01.NFET_01.HV.IDLIN",
++        "seq": 9,
++        "module": "TEG_M01",
++        "dut": "NFET_01",
++        "group": "HV",
++        "dut_type": "FET",
++        "subtype": null,
++        "meas_code": "IDLIN",
++        "sdk_algorithm": "iv_multi_bias_fet_8",
++        "outputs": [
++          {
++            "code": "IODLIN1",
++            "name": "NFET_01~IODLIN1_HV",
++            "source_key": "ID_POINT01",
++            "enabled": true
++          },
++          {
++            "code": "IODLIN2",
++            "name": "NFET_01~IODLIN2_HV",
++            "source_key": "ID_POINT02",
++            "enabled": true
++          },
++          {
++            "code": "IODLIN3",
++            "name": "NFET_01~IODLIN3_HV",
++            "source_key": "ID_POINT03",
++            "enabled": true
++          }
++        ],
++        "resolved_values": {
++          "DRAIN_PIN": "1",
++          "GATE_PIN": "2",
++          "SOURCE_PIN": "3",
++          "BULK_PIN": "4",
++          "POINT_COUNT": 3,
++          "ID_COMP": 0.001,
++          "IG_COMP": 0.001,
++          "DELAY_S": 0.001,
++          "INTEGRATION": "SHORT",
++          "VD": "0.05",
++          "VG": "1.1",
++          "VS": "0",
++          "VB": "0"
++        },
++        "param_owners": {
++          "POINT_COUNT": "test",
++          "ID_COMP": "test",
++          "IG_COMP": "test",
++          "DELAY_S": "test",
++          "INTEGRATION": "test",
++          "VD": "device",
++          "VG": "device",
++          "VS": "device",
++          "VB": "device"
++        }
++      },
++      {
++        "item_key": "TEG_M01.NFET_01.HV.IDSAT",
++        "seq": 10,
++        "module": "TEG_M01",
++        "dut": "NFET_01",
++        "group": "HV",
++        "dut_type": "FET",
++        "subtype": null,
++        "meas_code": "IDSAT",
++        "sdk_algorithm": "iv_multi_bias_fet_8",
++        "outputs": [
++          {
++            "code": "IODSAT1",
++            "name": "NFET_01~IODSAT1_HV",
++            "source_key": "ID_POINT01",
++            "enabled": true
++          },
++          {
++            "code": "IODSAT2",
++            "name": "NFET_01~IODSAT2_HV",
++            "source_key": "ID_POINT02",
++            "enabled": true
++          },
++          {
++            "code": "IODSAT3",
++            "name": "NFET_01~IODSAT3_HV",
++            "source_key": "ID_POINT03",
++            "enabled": true
++          }
++        ],
++        "resolved_values": {
++          "DRAIN_PIN": "1",
++          "GATE_PIN": "2",
++          "SOURCE_PIN": "3",
++          "BULK_PIN": "4",
++          "POINT_COUNT": 3,
++          "ID_COMP": 0.001,
++          "IG_COMP": 0.001,
++          "DELAY_S": 0.001,
++          "INTEGRATION": "SHORT",
++          "VD": "1.1",
++          "VG": "1.1",
++          "VS": "0",
++          "VB": "0"
++        },
++        "param_owners": {
++          "POINT_COUNT": "test",
++          "ID_COMP": "test",
++          "IG_COMP": "test",
++          "DELAY_S": "test",
++          "INTEGRATION": "test",
++          "VD": "device",
++          "VG": "device",
++          "VS": "device",
++          "VB": "device"
++        }
++      },
++      {
++        "item_key": "TEG_M01.PFET_01.DEFAULT.IOFF",
++        "seq": 11,
++        "module": "TEG_M01",
++        "dut": "PFET_01",
++        "group": "DEFAULT",
++        "dut_type": "FET",
++        "subtype": null,
++        "meas_code": "IOFF",
++        "sdk_algorithm": "dc_parametric_pin_table",
++        "outputs": [
++          {
++            "code": "IDOFF",
++            "name": "PFET_01~IDOFF",
++            "source_key": "MEAS_VALUE01",
++            "enabled": true
++          },
++          {
++            "code": "IGOFF",
++            "name": "PFET_01~IGOFF",
++            "source_key": "MEAS_VALUE02",
++            "enabled": true
++          },
++          {
++            "code": "ISOFF",
++            "name": "PFET_01~ISOFF",
++            "source_key": "MEAS_VALUE03",
++            "enabled": true
++          },
++          {
++            "code": "IBOFF",
++            "name": "PFET_01~IBOFF",
++            "source_key": "MEAS_VALUE04",
++            "enabled": true
++          }
++        ],
++        "resolved_values": {
++          "PIN01": "1",
++          "PIN02": "2",
++          "PIN03": "3",
++          "PIN04": "4",
++          "FORCE_VALUE": "-0.8,0,0,0",
++          "MODE": "FVMI,FVMI,FVMI,FVMI",
++          "FORCE_COMP": "1E-1,1E-1,1E-1,1E-1",
++          "MEAS_RANGE": "1E-6,1E-6,1E-6,1E-6",
++          "INTEGRATION": "SHORT,SHORT,SHORT,SHORT",
++          "INSTRUMENT": "PSMU,PSMU,PSMU,PSMU",
++          "DELAY_S": 0.001
++        },
++        "param_owners": {
++          "FORCE_VALUE": "device",
++          "MODE": "test",
++          "FORCE_COMP": "test",
++          "MEAS_RANGE": "test",
++          "INTEGRATION": "test",
++          "INSTRUMENT": "test",
++          "DELAY_S": "test"
++        }
++      },
++      {
++        "item_key": "TEG_M01.PFET_01.DEFAULT.VT",
++        "seq": 12,
++        "module": "TEG_M01",
++        "dut": "PFET_01",
++        "group": "DEFAULT",
++        "dut_type": "FET",
++        "subtype": null,
++        "meas_code": "VT",
++        "sdk_algorithm": "threshold_search_fet8",
++        "outputs": [
++          {
++            "code": "VTLIN",
++            "name": "PFET_01~VTLIN",
++            "source_key": "VT_LIN",
++            "enabled": true
++          },
++          {
++            "code": "VTSAT",
++            "name": "PFET_01~VTSAT",
++            "source_key": "VT_SAT",
++            "enabled": true
++          }
++        ],
++        "resolved_values": {
++          "DRAIN_PIN": "1",
++          "GATE_PIN": "2",
++          "SOURCE_PIN": "3",
++          "BULK_PIN": "4",
++          "VD_LIN": -0.05,
++          "VD_SAT": -0.8,
++          "VG_START": 0.0,
++          "VG_STOP": -0.8,
++          "I_TARGET": 1e-06,
++          "W": 1.0,
++          "L": 0.1,
++          "Num": 1,
++          "SEARCH_MODE": "BOTH",
++          "ID_COMP": 0.001,
++          "IG_COMP": 0.001,
++          "DELAY_S": 0.001,
++          "INTEGRATION": "SHORT"
++        },
++        "param_owners": {
++          "VD_LIN": "device",
++          "VD_SAT": "device",
++          "VG_START": "device",
++          "VG_STOP": "device",
++          "I_TARGET": "device",
++          "W": "device",
++          "L": "device",
++          "Num": "device",
++          "SEARCH_MODE": "device",
++          "ID_COMP": "test",
++          "IG_COMP": "test",
++          "DELAY_S": "test",
++          "INTEGRATION": "test"
++        }
++      },
++      {
++        "item_key": "TEG_M01.PFET_01.DEFAULT.SS",
++        "seq": 13,
++        "module": "TEG_M01",
++        "dut": "PFET_01",
++        "group": "DEFAULT",
++        "dut_type": "FET",
++        "subtype": null,
++        "meas_code": "SS",
++        "sdk_algorithm": "iv_multi_bias_fet_8",
++        "outputs": [
++          {
++            "code": "IS1",
++            "name": "PFET_01~IS1",
++            "source_key": "IS_POINT01",
++            "enabled": true
++          },
++          {
++            "code": "IS2",
++            "name": "PFET_01~IS2",
++            "source_key": "IS_POINT02",
++            "enabled": true
++          }
++        ],
++        "resolved_values": {
++          "DRAIN_PIN": "1",
++          "GATE_PIN": "2",
++          "SOURCE_PIN": "3",
++          "BULK_PIN": "4",
++          "POINT_COUNT": 2,
++          "ID_COMP": 0.001,
++          "IG_COMP": 0.001,
++          "DELAY_S": 0.001,
++          "INTEGRATION": "SHORT",
++          "VD": "-0.05",
++          "VG": "0",
++          "VS": "0",
++          "VB": "0"
++        },
++        "param_owners": {
++          "POINT_COUNT": "test",
++          "ID_COMP": "test",
++          "IG_COMP": "test",
++          "DELAY_S": "test",
++          "INTEGRATION": "test",
++          "VD": "device",
++          "VG": "device",
++          "VS": "device",
++          "VB": "device"
++        }
++      },
++      {
++        "item_key": "TEG_M01.PFET_01.DEFAULT.IDLIN",
++        "seq": 14,
++        "module": "TEG_M01",
++        "dut": "PFET_01",
++        "group": "DEFAULT",
++        "dut_type": "FET",
++        "subtype": null,
++        "meas_code": "IDLIN",
++        "sdk_algorithm": "iv_multi_bias_fet_8",
++        "outputs": [
++          {
++            "code": "IODLIN1",
++            "name": "PFET_01~IODLIN1",
++            "source_key": "ID_POINT01",
++            "enabled": true
++          },
++          {
++            "code": "IODLIN2",
++            "name": "PFET_01~IODLIN2",
++            "source_key": "ID_POINT02",
++            "enabled": true
++          },
++          {
++            "code": "IODLIN3",
++            "name": "PFET_01~IODLIN3",
++            "source_key": "ID_POINT03",
++            "enabled": true
++          }
++        ],
++        "resolved_values": {
++          "DRAIN_PIN": "1",
++          "GATE_PIN": "2",
++          "SOURCE_PIN": "3",
++          "BULK_PIN": "4",
++          "POINT_COUNT": 3,
++          "ID_COMP": 0.001,
++          "IG_COMP": 0.001,
++          "DELAY_S": 0.001,
++          "INTEGRATION": "SHORT",
++          "VD": "-0.05",
++          "VG": "-0.8",
++          "VS": "0",
++          "VB": "0"
++        },
++        "param_owners": {
++          "POINT_COUNT": "test",
++          "ID_COMP": "test",
++          "IG_COMP": "test",
++          "DELAY_S": "test",
++          "INTEGRATION": "test",
++          "VD": "device",
++          "VG": "device",
++          "VS": "device",
++          "VB": "device"
++        }
++      },
++      {
++        "item_key": "TEG_M01.PFET_01.DEFAULT.IDSAT",
++        "seq": 15,
++        "module": "TEG_M01",
++        "dut": "PFET_01",
++        "group": "DEFAULT",
++        "dut_type": "FET",
++        "subtype": null,
++        "meas_code": "IDSAT",
++        "sdk_algorithm": "iv_multi_bias_fet_8",
++        "outputs": [
++          {
++            "code": "IODSAT1",
++            "name": "PFET_01~IODSAT1",
++            "source_key": "ID_POINT01",
++            "enabled": true
++          },
++          {
++            "code": "IODSAT2",
++            "name": "PFET_01~IODSAT2",
++            "source_key": "ID_POINT02",
++            "enabled": true
++          },
++          {
++            "code": "IODSAT3",
++            "name": "PFET_01~IODSAT3",
++            "source_key": "ID_POINT03",
++            "enabled": true
++          }
++        ],
++        "resolved_values": {
++          "DRAIN_PIN": "1",
++          "GATE_PIN": "2",
++          "SOURCE_PIN": "3",
++          "BULK_PIN": "4",
++          "POINT_COUNT": 3,
++          "ID_COMP": 0.001,
++          "IG_COMP": 0.001,
++          "DELAY_S": 0.001,
++          "INTEGRATION": "SHORT",
++          "VD": "-0.8",
++          "VG": "-0.8",
++          "VS": "0",
++          "VB": "0"
++        },
++        "param_owners": {
++          "POINT_COUNT": "test",
++          "ID_COMP": "test",
++          "IG_COMP": "test",
++          "DELAY_S": "test",
++          "INTEGRATION": "test",
++          "VD": "device",
++          "VG": "device",
++          "VS": "device",
++          "VB": "device"
++        }
++      },
++      {
++        "item_key": "TEG_M01.NFET_IO_01.DEFAULT.IOFF",
++        "seq": 16,
++        "module": "TEG_M01",
++        "dut": "NFET_IO_01",
++        "group": "DEFAULT",
++        "dut_type": "FET",
++        "subtype": "IO",
++        "meas_code": "IOFF",
++        "sdk_algorithm": "dc_parametric_pin_table",
++        "outputs": [
++          {
++            "code": "IDOFF",
++            "name": "NFET_IO_01~IDOFF",
++            "source_key": "MEAS_VALUE01",
++            "enabled": true
++          },
++          {
++            "code": "IGOFF",
++            "name": "NFET_IO_01~IGOFF",
++            "source_key": "MEAS_VALUE02",
++            "enabled": true
++          },
++          {
++            "code": "ISOFF",
++            "name": "NFET_IO_01~ISOFF",
++            "source_key": "MEAS_VALUE03",
++            "enabled": true
++          },
++          {
++            "code": "IBOFF",
++            "name": "NFET_IO_01~IBOFF",
++            "source_key": "MEAS_VALUE04",
++            "enabled": true
++          }
++        ],
++        "resolved_values": {
++          "PIN01": "1",
++          "PIN02": "2",
++          "PIN03": "3",
++          "PIN04": "4",
++          "FORCE_VALUE": "1.8,0,0,0",
++          "MODE": "FVMI,FVMI,FVMI,FVMI",
++          "FORCE_COMP": "1E-1,1E-1,1E-1,1E-1",
++          "MEAS_RANGE": "1E-6,1E-6,1E-6,1E-6",
++          "INTEGRATION": "SHORT,SHORT,SHORT,SHORT",
++          "INSTRUMENT": "PSMU,PSMU,PSMU,PSMU",
++          "DELAY_S": 0.001
++        },
++        "param_owners": {
++          "FORCE_VALUE": "device",
++          "MODE": "test",
++          "FORCE_COMP": "test",
++          "MEAS_RANGE": "test",
++          "INTEGRATION": "test",
++          "INSTRUMENT": "test",
++          "DELAY_S": "test"
++        }
++      },
++      {
++        "item_key": "TEG_M01.NFET_IO_01.DEFAULT.VT",
++        "seq": 17,
++        "module": "TEG_M01",
++        "dut": "NFET_IO_01",
++        "group": "DEFAULT",
++        "dut_type": "FET",
++        "subtype": "IO",
++        "meas_code": "VT",
++        "sdk_algorithm": "threshold_search_fet8",
++        "outputs": [
++          {
++            "code": "VTLIN",
++            "name": "NFET_IO_01~VTLIN",
++            "source_key": "VT_LIN",
++            "enabled": true
++          },
++          {
++            "code": "VTSAT",
++            "name": "NFET_IO_01~VTSAT",
++            "source_key": "VT_SAT",
++            "enabled": true
++          }
++        ],
++        "resolved_values": {
++          "DRAIN_PIN": "1",
++          "GATE_PIN": "2",
++          "SOURCE_PIN": "3",
++          "BULK_PIN": "4",
++          "VD_LIN": 0.1,
++          "VD_SAT": 1.8,
++          "VG_START": 0.0,
++          "VG_STOP": 1.8,
++          "I_TARGET": 1e-06,
++          "W": 1.0,
++          "L": 0.1,
++          "Num": 1,
++          "SEARCH_MODE": "BOTH",
++          "ID_COMP": 0.001,
++          "IG_COMP": 0.001,
++          "DELAY_S": 0.001,
++          "INTEGRATION": "SHORT"
++        },
++        "param_owners": {
++          "VD_LIN": "device",
++          "VD_SAT": "device",
++          "VG_START": "device",
++          "VG_STOP": "device",
++          "I_TARGET": "device",
++          "W": "device",
++          "L": "device",
++          "Num": "device",
++          "SEARCH_MODE": "device",
++          "ID_COMP": "test",
++          "IG_COMP": "test",
++          "DELAY_S": "test",
++          "INTEGRATION": "test"
++        }
++      },
++      {
++        "item_key": "TEG_M01.NFET_IO_01.DEFAULT.IDLIN",
++        "seq": 18,
++        "module": "TEG_M01",
++        "dut": "NFET_IO_01",
++        "group": "DEFAULT",
++        "dut_type": "FET",
++        "subtype": "IO",
++        "meas_code": "IDLIN",
++        "sdk_algorithm": "iv_multi_bias_fet_8",
++        "outputs": [
++          {
++            "code": "IODLIN1",
++            "name": "NFET_IO_01~IODLIN1",
++            "source_key": "ID_POINT01",
++            "enabled": true
++          },
++          {
++            "code": "IODLIN2",
++            "name": "NFET_IO_01~IODLIN2",
++            "source_key": "ID_POINT02",
++            "enabled": true
++          },
++          {
++            "code": "IODLIN3",
++            "name": "NFET_IO_01~IODLIN3",
++            "source_key": "ID_POINT03",
++            "enabled": true
++          }
++        ],
++        "resolved_values": {
++          "DRAIN_PIN": "1",
++          "GATE_PIN": "2",
++          "SOURCE_PIN": "3",
++          "BULK_PIN": "4",
++          "POINT_COUNT": 3,
++          "ID_COMP": 0.001,
++          "IG_COMP": 0.001,
++          "DELAY_S": 0.001,
++          "INTEGRATION": "SHORT",
++          "VD": "0.05",
++          "VG": "1.8",
++          "VS": "0",
++          "VB": "0"
++        },
++        "param_owners": {
++          "POINT_COUNT": "test",
++          "ID_COMP": "test",
++          "IG_COMP": "test",
++          "DELAY_S": "test",
++          "INTEGRATION": "test",
++          "VD": "device",
++          "VG": "device",
++          "VS": "device",
++          "VB": "device"
++        }
++      },
++      {
++        "item_key": "TEG_M01.NFET_IO_01.DEFAULT.IDSAT",
++        "seq": 19,
++        "module": "TEG_M01",
++        "dut": "NFET_IO_01",
++        "group": "DEFAULT",
++        "dut_type": "FET",
++        "subtype": "IO",
++        "meas_code": "IDSAT",
++        "sdk_algorithm": "iv_multi_bias_fet_8",
++        "outputs": [
++          {
++            "code": "IODSAT1",
++            "name": "NFET_IO_01~IODSAT1",
++            "source_key": "ID_POINT01",
++            "enabled": true
++          },
++          {
++            "code": "IODSAT2",
++            "name": "NFET_IO_01~IODSAT2",
++            "source_key": "ID_POINT02",
++            "enabled": true
++          },
++          {
++            "code": "IODSAT3",
++            "name": "NFET_IO_01~IODSAT3",
++            "source_key": "ID_POINT03",
++            "enabled": true
++          }
++        ],
++        "resolved_values": {
++          "DRAIN_PIN": "1",
++          "GATE_PIN": "2",
++          "SOURCE_PIN": "3",
++          "BULK_PIN": "4",
++          "POINT_COUNT": 3,
++          "ID_COMP": 0.001,
++          "IG_COMP": 0.001,
++          "DELAY_S": 0.001,
++          "INTEGRATION": "SHORT",
++          "VD": "1.8",
++          "VG": "1.8",
++          "VS": "0",
++          "VB": "0"
++        },
++        "param_owners": {
++          "POINT_COUNT": "test",
++          "ID_COMP": "test",
++          "IG_COMP": "test",
++          "DELAY_S": "test",
++          "INTEGRATION": "test",
++          "VD": "device",
++          "VG": "device",
++          "VS": "device",
++          "VB": "device"
++        }
++      },
++      {
++        "item_key": "TEG_M01.R_01.DEFAULT.R_2W",
++        "seq": 20,
++        "module": "TEG_M01",
++        "dut": "R_01",
++        "group": "DEFAULT",
++        "dut_type": "RES_2W",
++        "subtype": null,
++        "meas_code": "R_2W",
++        "sdk_algorithm": "resistance_pin_table",
++        "outputs": [
++          {
++            "code": "RS2T",
++            "name": "R_01~RS2T",
++            "source_key": "RESISTANCE01",
++            "enabled": true
++          }
++        ],
++        "resolved_values": {
++          "PIN01": "1",
++          "PIN02": "2",
++          "FORCE_COMP": 0.0001,
++          "MODE": "FIMV",
++          "INSTRUMENT": "PSMU",
++          "OFFSET_ENABLE": 0,
++          "DELAY_S": 0.001
++        },
++        "param_owners": {
++          "FORCE_COMP": "device",
++          "MODE": "test",
++          "INSTRUMENT": "test",
++          "OFFSET_ENABLE": "test",
++          "DELAY_S": "test"
++        }
++      },
++      {
++        "item_key": "TEG_M01.R_02.DEFAULT.R_4W",
++        "seq": 21,
++        "module": "TEG_M01",
++        "dut": "R_02",
++        "group": "DEFAULT",
++        "dut_type": "RES_4W",
++        "subtype": null,
++        "meas_code": "R_4W",
++        "sdk_algorithm": "resistance_pin_table",
++        "outputs": [
++          {
++            "code": "RS4T",
++            "name": "R_02~RS4T",
++            "source_key": "RESISTANCE03",
++            "enabled": true
++          }
++        ],
++        "resolved_values": {
++          "PIN01": "1",
++          "PIN02": "2",
++          "PIN03": "3",
++          "PIN04": "4",
++          "FORCE_COMP": 0.0001,
++          "MODE": "FIMV",
++          "INSTRUMENT": "PSMU",
++          "OFFSET_ENABLE": 0,
++          "DELAY_S": 0.001,
++          "KELVIN_DIFF": 1
++        },
++        "param_owners": {
++          "FORCE_COMP": "device",
++          "MODE": "test",
++          "INSTRUMENT": "test",
++          "OFFSET_ENABLE": "test",
++          "DELAY_S": "test",
++          "KELVIN_DIFF": "test"
++        }
++      },
++      {
++        "item_key": "TEG_M01.NFET_G.DEFAULT.IOFF",
++        "seq": 22,
++        "module": "TEG_M01",
++        "dut": "NFET_G",
++        "group": "DEFAULT",
++        "dut_type": "FET",
++        "subtype": null,
++        "meas_code": "IOFF",
++        "sdk_algorithm": "dc_parametric_pin_table",
++        "outputs": [
++          {
++            "code": "IDOFF",
++            "name": "NFET_G~IDOFF",
++            "source_key": "MEAS_VALUE01",
++            "enabled": true
++          },
++          {
++            "code": "IGOFF",
++            "name": "NFET_G~IGOFF",
++            "source_key": "MEAS_VALUE02",
++            "enabled": true
++          },
++          {
++            "code": "ISOFF",
++            "name": "NFET_G~ISOFF",
++            "source_key": "MEAS_VALUE03",
++            "enabled": true
++          },
++          {
++            "code": "IBOFF",
++            "name": "NFET_G~IBOFF",
++            "source_key": "MEAS_VALUE04",
++            "enabled": true
++          }
++        ],
++        "resolved_values": {
++          "PIN01": "1 3",
++          "PIN02": "2",
++          "PIN03": "4",
++          "PIN04": "5",
++          "FORCE_VALUE": "0.8,0,0,0",
++          "MODE": "FVMI,FVMI,FVMI,FVMI",
++          "FORCE_COMP": "1E-1,1E-1,1E-1,1E-1",
++          "MEAS_RANGE": "1E-6,1E-6,1E-6,1E-6",
++          "INTEGRATION": "SHORT,SHORT,SHORT,SHORT",
++          "INSTRUMENT": "PSMU,PSMU,PSMU,PSMU",
++          "DELAY_S": 0.001
++        },
++        "param_owners": {
++          "FORCE_VALUE": "device",
++          "MODE": "test",
++          "FORCE_COMP": "test",
++          "MEAS_RANGE": "test",
++          "INTEGRATION": "test",
++          "INSTRUMENT": "test",
++          "DELAY_S": "test"
++        }
++      },
++      {
++        "item_key": "TEG_M01.NFET_G.DEFAULT.VT",
++        "seq": 23,
++        "module": "TEG_M01",
++        "dut": "NFET_G",
++        "group": "DEFAULT",
++        "dut_type": "FET",
++        "subtype": null,
++        "meas_code": "VT",
++        "sdk_algorithm": "threshold_search_fet8",
++        "outputs": [
++          {
++            "code": "VTLIN",
++            "name": "NFET_G~VTLIN",
++            "source_key": "VT_LIN",
++            "enabled": true
++          },
++          {
++            "code": "VTSAT",
++            "name": "NFET_G~VTSAT",
++            "source_key": "VT_SAT",
++            "enabled": true
++          }
++        ],
++        "resolved_values": {
++          "DRAIN_PIN": "1 3",
++          "GATE_PIN": "2",
++          "SOURCE_PIN": "4",
++          "BULK_PIN": "5",
++          "VD_LIN": 0.05,
++          "VD_SAT": 0.8,
++          "VG_START": 0.0,
++          "VG_STOP": 0.8,
++          "I_TARGET": 1e-06,
++          "W": 1.0,
++          "L": 0.1,
++          "Num": 1,
++          "SEARCH_MODE": "BOTH",
++          "ID_COMP": 0.001,
++          "IG_COMP": 0.001,
++          "DELAY_S": 0.001,
++          "INTEGRATION": "SHORT"
++        },
++        "param_owners": {
++          "VD_LIN": "device",
++          "VD_SAT": "device",
++          "VG_START": "device",
++          "VG_STOP": "device",
++          "I_TARGET": "device",
++          "W": "device",
++          "L": "device",
++          "Num": "device",
++          "SEARCH_MODE": "device",
++          "ID_COMP": "test",
++          "IG_COMP": "test",
++          "DELAY_S": "test",
++          "INTEGRATION": "test"
++        }
++      },
++      {
++        "item_key": "TEG_M01.NFET_G.DEFAULT.SS",
++        "seq": 24,
++        "module": "TEG_M01",
++        "dut": "NFET_G",
++        "group": "DEFAULT",
++        "dut_type": "FET",
++        "subtype": null,
++        "meas_code": "SS",
++        "sdk_algorithm": "iv_multi_bias_fet_8",
++        "outputs": [
++          {
++            "code": "IS1",
++            "name": "NFET_G~IS1",
++            "source_key": "IS_POINT01",
++            "enabled": true
++          },
++          {
++            "code": "IS2",
++            "name": "NFET_G~IS2",
++            "source_key": "IS_POINT02",
++            "enabled": true
++          }
++        ],
++        "resolved_values": {
++          "DRAIN_PIN": "1 3",
++          "GATE_PIN": "2",
++          "SOURCE_PIN": "4",
++          "BULK_PIN": "5",
++          "POINT_COUNT": 2,
++          "ID_COMP": 0.001,
++          "IG_COMP": 0.001,
++          "DELAY_S": 0.001,
++          "INTEGRATION": "SHORT",
++          "VD": "0.05",
++          "VG": "0",
++          "VS": "0",
++          "VB": "0"
++        },
++        "param_owners": {
++          "POINT_COUNT": "test",
++          "ID_COMP": "test",
++          "IG_COMP": "test",
++          "DELAY_S": "test",
++          "INTEGRATION": "test",
++          "VD": "device",
++          "VG": "device",
++          "VS": "device",
++          "VB": "device"
++        }
++      },
++      {
++        "item_key": "TEG_M01.NFET_G.DEFAULT.IDLIN",
++        "seq": 25,
++        "module": "TEG_M01",
++        "dut": "NFET_G",
++        "group": "DEFAULT",
++        "dut_type": "FET",
++        "subtype": null,
++        "meas_code": "IDLIN",
++        "sdk_algorithm": "iv_multi_bias_fet_8",
++        "outputs": [
++          {
++            "code": "IODLIN1",
++            "name": "NFET_G~IODLIN1",
++            "source_key": "ID_POINT01",
++            "enabled": true
++          },
++          {
++            "code": "IODLIN2",
++            "name": "NFET_G~IODLIN2",
++            "source_key": "ID_POINT02",
++            "enabled": true
++          },
++          {
++            "code": "IODLIN3",
++            "name": "NFET_G~IODLIN3",
++            "source_key": "ID_POINT03",
++            "enabled": true
++          }
++        ],
++        "resolved_values": {
++          "DRAIN_PIN": "1 3",
++          "GATE_PIN": "2",
++          "SOURCE_PIN": "4",
++          "BULK_PIN": "5",
++          "POINT_COUNT": 3,
++          "ID_COMP": 0.001,
++          "IG_COMP": 0.001,
++          "DELAY_S": 0.001,
++          "INTEGRATION": "SHORT",
++          "VD": "0.05",
++          "VG": "0.8",
++          "VS": "0",
++          "VB": "0"
++        },
++        "param_owners": {
++          "POINT_COUNT": "test",
++          "ID_COMP": "test",
++          "IG_COMP": "test",
++          "DELAY_S": "test",
++          "INTEGRATION": "test",
++          "VD": "device",
++          "VG": "device",
++          "VS": "device",
++          "VB": "device"
++        }
++      },
++      {
++        "item_key": "TEG_M01.NFET_G.DEFAULT.IDSAT",
++        "seq": 26,
++        "module": "TEG_M01",
++        "dut": "NFET_G",
++        "group": "DEFAULT",
++        "dut_type": "FET",
++        "subtype": null,
++        "meas_code": "IDSAT",
++        "sdk_algorithm": "iv_multi_bias_fet_8",
++        "outputs": [
++          {
++            "code": "IODSAT1",
++            "name": "NFET_G~IODSAT1",
++            "source_key": "ID_POINT01",
++            "enabled": true
++          },
++          {
++            "code": "IODSAT2",
++            "name": "NFET_G~IODSAT2",
++            "source_key": "ID_POINT02",
++            "enabled": true
++          },
++          {
++            "code": "IODSAT3",
++            "name": "NFET_G~IODSAT3",
++            "source_key": "ID_POINT03",
++            "enabled": true
++          }
++        ],
++        "resolved_values": {
++          "DRAIN_PIN": "1 3",
++          "GATE_PIN": "2",
++          "SOURCE_PIN": "4",
++          "BULK_PIN": "5",
++          "POINT_COUNT": 3,
++          "ID_COMP": 0.001,
++          "IG_COMP": 0.001,
++          "DELAY_S": 0.001,
++          "INTEGRATION": "SHORT",
++          "VD": "0.8",
++          "VG": "0.8",
++          "VS": "0",
++          "VB": "0"
++        },
++        "param_owners": {
++          "POINT_COUNT": "test",
++          "ID_COMP": "test",
++          "IG_COMP": "test",
++          "DELAY_S": "test",
++          "INTEGRATION": "test",
++          "VD": "device",
++          "VG": "device",
++          "VS": "device",
++          "VB": "device"
++        }
++      }
++    ]
++  },
++  "type_catalog": {
++    "schema": "type_catalog/1",
++    "types": {
++      "FET": {
++        "pin_order": [
++          "D",
++          "G",
++          "S",
++          "B"
++        ],
++        "required_specs": [
++          "polarity",
++          "vdd",
++          "width",
++          "length",
++          "num"
++        ],
++        "optional_specs": [
++          "i_force"
++        ],
++        "default_items": [
++          "IOFF",
++          "VT",
++          "SS",
++          "IDLIN",
++          "IDSAT"
++        ],
++        "subtypes": {
++          "IO": {
++            "default_items": [
++              "IOFF",
++              "VT",
++              "IDLIN",
++              "IDSAT"
++            ],
++            "param_defaults": {
++              "VT.VD_LIN": "0.1 * sign"
++            }
++          }
++        },
++        "measurements": {
++          "IOFF": {
++            "sdk_algorithm": "dc_parametric_pin_table",
++            "pin_keys": [
++              "PIN01",
++              "PIN02",
++              "PIN03",
++              "PIN04"
++            ],
++            "outputs": {
++              "IDOFF": "MEAS_VALUE01",
++              "IGOFF": "MEAS_VALUE02",
++              "ISOFF": "MEAS_VALUE03",
++              "IBOFF": "MEAS_VALUE04"
++            },
++            "params": {
++              "vd": {
++                "owner": "device",
++                "type": "REAL",
++                "default": "vdd * sign"
++              },
++              "vg": {
++                "owner": "device",
++                "type": "REAL",
++                "default": 0
++              },
++              "vs": {
++                "owner": "device",
++                "type": "REAL",
++                "default": 0
++              },
++              "vb": {
++                "owner": "device",
++                "type": "REAL",
++                "default": 0
++              },
++              "MODE": {
++                "owner": "test",
++                "type": "STRING",
++                "default": "FVMI,FVMI,FVMI,FVMI"
++              },
++              "FORCE_COMP": {
++                "owner": "test",
++                "type": "STRING",
++                "default": "1E-1,1E-1,1E-1,1E-1"
++              },
++              "MEAS_RANGE": {
++                "owner": "test",
++                "type": "STRING",
++                "default": "1E-6,1E-6,1E-6,1E-6"
++              },
++              "INTEGRATION": {
++                "owner": "test",
++                "type": "STRING",
++                "default": "SHORT,SHORT,SHORT,SHORT"
++              },
++              "INSTRUMENT": {
++                "owner": "test",
++                "type": "STRING",
++                "default": "PSMU,PSMU,PSMU,PSMU"
++              },
++              "DELAY_S": {
++                "owner": "test",
++                "type": "REAL",
++                "default": 0.001
++              }
++            },
++            "pack": {
++              "FORCE_VALUE": [
++                "vd",
++                "vg",
++                "vs",
++                "vb"
++              ]
++            }
++          },
++          "VT": {
++            "sdk_algorithm": "threshold_search_fet8",
++            "pin_keys": [
++              "DRAIN_PIN",
++              "GATE_PIN",
++              "SOURCE_PIN",
++              "BULK_PIN"
++            ],
++            "outputs": {
++              "VTLIN": "VT_LIN",
++              "VTSAT": "VT_SAT"
++            },
++            "params": {
++              "VD_LIN": {
++                "owner": "device",
++                "type": "REAL",
++                "default": "0.05 * sign"
++              },
++              "VD_SAT": {
++                "owner": "device",
++                "type": "REAL",
++                "default": "vdd * sign"
++              },
++              "VG_START": {
++                "owner": "device",
++                "type": "REAL",
++                "default": 0
++              },
++              "VG_STOP": {
++                "owner": "device",
++                "type": "REAL",
++                "default": "vdd * sign"
++              },
++              "I_TARGET": {
++                "owner": "device",
++                "type": "REAL",
++                "default": "1e-7 * w / l"
++              },
++              "W": {
++                "owner": "device",
++                "type": "REAL",
++                "default": "w"
++              },
++              "L": {
++                "owner": "device",
++                "type": "REAL",
++                "default": "l"
++              },
++              "Num": {
++                "owner": "device",
++                "type": "INTEGER",
++                "default": "nf"
++              },
++              "SEARCH_MODE": {
++                "owner": "device",
++                "type": "STRING",
++                "default": "BOTH"
++              },
++              "ID_COMP": {
++                "owner": "test",
++                "type": "REAL",
++                "default": 0.001
++              },
++              "IG_COMP": {
++                "owner": "test",
++                "type": "REAL",
++                "default": 0.001
++              },
++              "DELAY_S": {
++                "owner": "test",
++                "type": "REAL",
++                "default": 0.001
++              },
++              "INTEGRATION": {
++                "owner": "test",
++                "type": "STRING",
++                "default": "SHORT"
++              }
++            }
++          },
++          "SS": {
++            "sdk_algorithm": "iv_multi_bias_fet_8",
++            "pin_keys": [
++              "DRAIN_PIN",
++              "GATE_PIN",
++              "SOURCE_PIN",
++              "BULK_PIN"
++            ],
++            "outputs": {
++              "IS1": "IS_POINT01",
++              "IS2": "IS_POINT02"
++            },
++            "params": {
++              "POINT_COUNT": {
++                "owner": "test",
++                "type": "INTEGER",
++                "default": 2
++              },
++              "ID_COMP": {
++                "owner": "test",
++                "type": "REAL",
++                "default": 0.001
++              },
++              "IG_COMP": {
++                "owner": "test",
++                "type": "REAL",
++                "default": 0.001
++              },
++              "DELAY_S": {
++                "owner": "test",
++                "type": "REAL",
++                "default": 0.001
++              },
++              "INTEGRATION": {
++                "owner": "test",
++                "type": "STRING",
++                "default": "SHORT"
++              },
++              "VD": {
++                "owner": "device",
++                "type": "NUM_STRING",
++                "default": "0.05 * sign"
++              },
++              "VG": {
++                "owner": "device",
++                "type": "NUM_STRING",
++                "default": 0
++              },
++              "VS": {
++                "owner": "device",
++                "type": "NUM_STRING",
++                "default": 0
++              },
++              "VB": {
++                "owner": "device",
++                "type": "NUM_STRING",
++                "default": 0
++              }
++            }
++          },
++          "IDLIN": {
++            "sdk_algorithm": "iv_multi_bias_fet_8",
++            "pin_keys": [
++              "DRAIN_PIN",
++              "GATE_PIN",
++              "SOURCE_PIN",
++              "BULK_PIN"
++            ],
++            "outputs": {
++              "IODLIN1": "ID_POINT01",
++              "IODLIN2": "ID_POINT02",
++              "IODLIN3": "ID_POINT03"
++            },
++            "params": {
++              "POINT_COUNT": {
++                "owner": "test",
++                "type": "INTEGER",
++                "default": 3
++              },
++              "ID_COMP": {
++                "owner": "test",
++                "type": "REAL",
++                "default": 0.001
++              },
++              "IG_COMP": {
++                "owner": "test",
++                "type": "REAL",
++                "default": 0.001
++              },
++              "DELAY_S": {
++                "owner": "test",
++                "type": "REAL",
++                "default": 0.001
++              },
++              "INTEGRATION": {
++                "owner": "test",
++                "type": "STRING",
++                "default": "SHORT"
++              },
++              "VD": {
++                "owner": "device",
++                "type": "NUM_STRING",
++                "default": "0.05 * sign"
++              },
++              "VG": {
++                "owner": "device",
++                "type": "NUM_STRING",
++                "default": "vdd * sign"
++              },
++              "VS": {
++                "owner": "device",
++                "type": "NUM_STRING",
++                "default": 0
++              },
++              "VB": {
++                "owner": "device",
++                "type": "NUM_STRING",
++                "default": 0
++              }
++            }
++          },
++          "IDSAT": {
++            "sdk_algorithm": "iv_multi_bias_fet_8",
++            "pin_keys": [
++              "DRAIN_PIN",
++              "GATE_PIN",
++              "SOURCE_PIN",
++              "BULK_PIN"
++            ],
++            "outputs": {
++              "IODSAT1": "ID_POINT01",
++              "IODSAT2": "ID_POINT02",
++              "IODSAT3": "ID_POINT03"
++            },
++            "params": {
++              "POINT_COUNT": {
++                "owner": "test",
++                "type": "INTEGER",
++                "default": 3
++              },
++              "ID_COMP": {
++                "owner": "test",
++                "type": "REAL",
++                "default": 0.001
++              },
++              "IG_COMP": {
++                "owner": "test",
++                "type": "REAL",
++                "default": 0.001
++              },
++              "DELAY_S": {
++                "owner": "test",
++                "type": "REAL",
++                "default": 0.001
++              },
++              "INTEGRATION": {
++                "owner": "test",
++                "type": "STRING",
++                "default": "SHORT"
++              },
++              "VD": {
++                "owner": "device",
++                "type": "NUM_STRING",
++                "default": "vdd * sign"
++              },
++              "VG": {
++                "owner": "device",
++                "type": "NUM_STRING",
++                "default": "vdd * sign"
++              },
++              "VS": {
++                "owner": "device",
++                "type": "NUM_STRING",
++                "default": 0
++              },
++              "VB": {
++                "owner": "device",
++                "type": "NUM_STRING",
++                "default": 0
++              }
++            }
++          }
++        }
++      },
++      "RES_2W": {
++        "pin_order": [
++          "P1",
++          "P2"
++        ],
++        "required_specs": [],
++        "optional_specs": [
++          "i_force"
++        ],
++        "default_items": [
++          "R_2W"
++        ],
++        "subtypes": {},
++        "measurements": {
++          "R_2W": {
++            "sdk_algorithm": "resistance_pin_table",
++            "pin_keys": [
++              "PIN01",
++              "PIN02"
++            ],
++            "outputs": {
++              "RS2T": "RESISTANCE01"
++            },
++            "params": {
++              "FORCE_COMP": {
++                "owner": "device",
++                "type": "REAL",
++                "default": 0.0001
++              },
++              "MODE": {
++                "owner": "test",
++                "type": "STRING",
++                "default": "FIMV"
++              },
++              "INSTRUMENT": {
++                "owner": "test",
++                "type": "STRING",
++                "default": "PSMU"
++              },
++              "OFFSET_ENABLE": {
++                "owner": "test",
++                "type": "INTEGER",
++                "default": 0
++              },
++              "DELAY_S": {
++                "owner": "test",
++                "type": "REAL",
++                "default": 0.001
++              }
++            }
++          }
++        }
++      },
++      "RES_4W": {
++        "pin_order": [
++          "F1",
++          "F2",
++          "S1",
++          "S2"
++        ],
++        "required_specs": [],
++        "optional_specs": [
++          "i_force"
++        ],
++        "default_items": [
++          "R_4W"
++        ],
++        "subtypes": {},
++        "measurements": {
++          "R_4W": {
++            "sdk_algorithm": "resistance_pin_table",
++            "pin_keys": [
++              "PIN01",
++              "PIN02",
++              "PIN03",
++              "PIN04"
++            ],
++            "outputs": {
++              "RS4T": "RESISTANCE03"
++            },
++            "params": {
++              "FORCE_COMP": {
++                "owner": "device",
++                "type": "REAL",
++                "default": 0.0001
++              },
++              "MODE": {
++                "owner": "test",
++                "type": "STRING",
++                "default": "FIMV"
++              },
++              "INSTRUMENT": {
++                "owner": "test",
++                "type": "STRING",
++                "default": "PSMU"
++              },
++              "OFFSET_ENABLE": {
++                "owner": "test",
++                "type": "INTEGER",
++                "default": 0
++              },
++              "DELAY_S": {
++                "owner": "test",
++                "type": "REAL",
++                "default": 0.001
++              },
++              "KELVIN_DIFF": {
++                "owner": "test",
++                "type": "INTEGER",
++                "default": 1
++              }
++            }
++          }
++        }
++      }
++    }
++  }
++}
+diff --git a/internal/testplanitems/validate.go b/internal/testplanitems/validate.go
+new file mode 100644
+index 00000000..e06c9ca1
+--- /dev/null
++++ b/internal/testplanitems/validate.go
+@@ -0,0 +1,133 @@
++package testplanitems
++
++import (
++	"bytes"
++	"encoding/json"
++	"fmt"
++	"io"
++	"strconv"
++)
++
++// ValidationError reports a bundle shape error for HTTP 400 mapping.
++type ValidationError struct {
++	Msg string
++}
++
++// Error returns the validation failure detail.
++func (e *ValidationError) Error() string {
++	return e.Msg
++}
++
++// Validate checks only the testplan_items_bundle/1 shape. Unknown keys and
++// disabled outputs are accepted; values are not otherwise interpreted.
++func Validate(body []byte) error {
++	decoder := json.NewDecoder(bytes.NewReader(body))
++	decoder.UseNumber()
++	var value any
++	if err := decoder.Decode(&value); err != nil {
++		return errorf("$", "invalid JSON: %v", err)
++	}
++	if err := decoder.Decode(&struct{}{}); err != io.EOF {
++		if err == nil {
++			return errorf("$", "must contain exactly one JSON value")
++		}
++		return errorf("$", "invalid trailing JSON: %v", err)
++	}
++
++	bundle, ok := value.(map[string]any)
++	if !ok {
++		return errorf("$", "must be an object")
++	}
++	if err := requireSchema(bundle, "testplan_items_bundle/1", "schema"); err != nil {
++		return err
++	}
++
++	itemsPath := "testplan_items"
++	testplanItems, err := requireObject(bundle, "testplan_items", itemsPath)
++	if err != nil {
++		return err
++	}
++	if err := requireSchema(testplanItems, "testplan_items/1", itemsPath+".schema"); err != nil {
++		return err
++	}
++	items, ok := testplanItems["items"].([]any)
++	if !ok {
++		return errorf(itemsPath+".items", "must be an array")
++	}
++	if len(items) == 0 {
++		return errorf(itemsPath+".items", "must not be empty")
++	}
++	for i, value := range items {
++		path := fmt.Sprintf("%s.items[%d]", itemsPath, i)
++		item, ok := value.(map[string]any)
++		if !ok {
++			return errorf(path, "must be an object")
++		}
++		itemKey, ok := item["item_key"].(string)
++		if !ok {
++			return errorf(path+".item_key", "must be a string")
++		}
++		seq, ok := item["seq"].(json.Number)
++		if !ok {
++			return itemErrorf(path+".seq", itemKey, "must be an integer")
++		}
++		if _, err := strconv.ParseInt(seq.String(), 10, 64); err != nil {
++			return itemErrorf(path+".seq", itemKey, "must be an integer")
++		}
++		outputs, ok := item["outputs"].([]any)
++		if !ok {
++			return itemErrorf(path+".outputs", itemKey, "must be an array")
++		}
++		for j, value := range outputs {
++			outputPath := fmt.Sprintf("%s.outputs[%d]", path, j)
++			output, ok := value.(map[string]any)
++			if !ok {
++				return itemErrorf(outputPath, itemKey, "must be an object")
++			}
++			for _, key := range []string{"name", "code", "source_key"} {
++				if _, ok := output[key].(string); !ok {
++					return itemErrorf(outputPath+"."+key, itemKey, "must be a string")
++				}
++			}
++			if _, ok := output["enabled"].(bool); !ok {
++				return itemErrorf(outputPath+".enabled", itemKey, "must be a boolean")
++			}
++		}
++	}
++
++	catalogPath := "type_catalog"
++	catalog, err := requireObject(bundle, "type_catalog", catalogPath)
++	if err != nil {
++		return err
++	}
++	if err := requireSchema(catalog, "type_catalog/1", catalogPath+".schema"); err != nil {
++		return err
++	}
++	if _, ok := catalog["types"].(map[string]any); !ok {
++		return errorf(catalogPath+".types", "must be an object")
++	}
++	return nil
++}
++
++func requireObject(parent map[string]any, key, path string) (map[string]any, error) {
++	object, ok := parent[key].(map[string]any)
++	if !ok {
++		return nil, errorf(path, "must be an object")
++	}
++	return object, nil
++}
++
++func requireSchema(object map[string]any, schema, path string) error {
++	if value, ok := object["schema"].(string); !ok || value != schema {
++		return errorf(path, "must be %q", schema)
++	}
++	return nil
++}
++
++func itemErrorf(path, itemKey, format string, args ...any) error {
++	return &ValidationError{Msg: fmt.Sprintf("%s (item_key %q): %s", path, itemKey, fmt.Sprintf(format, args...))}
++}
++
++func errorf(path, format string, args ...any) error {
++	return &ValidationError{Msg: fmt.Sprintf("%s: %s", path, fmt.Sprintf(format, args...))}
++}
+diff --git a/internal/testplanitems/validate_test.go b/internal/testplanitems/validate_test.go
+new file mode 100644
+index 00000000..6bbc81a0
+--- /dev/null
++++ b/internal/testplanitems/validate_test.go
+@@ -0,0 +1,87 @@
++package testplanitems
++
++import (
++	"errors"
++	"os"
++	"strings"
++	"testing"
++)
++
++func TestValidateRejectsInvalidShapes(t *testing.T) {
++	tests := []struct {
++		name string
++		body string
++		path string
++	}{
++		{
++			name: "wrong top-level schema",
++			body: `{"schema":"wrong","testplan_items":{"schema":"testplan_items/1","items":[{"item_key":"M1","seq":1,"outputs":[]}]},"type_catalog":{"schema":"type_catalog/1","types":{}}}`,
++			path: "schema",
++		},
++		{
++			name: "wrong testplan items schema",
++			body: `{"schema":"testplan_items_bundle/1","testplan_items":{"schema":"wrong","items":[{"item_key":"M1","seq":1,"outputs":[]}]},"type_catalog":{"schema":"type_catalog/1","types":{}}}`,
++			path: "testplan_items.schema",
++		},
++		{
++			name: "empty items",
++			body: `{"schema":"testplan_items_bundle/1","testplan_items":{"schema":"testplan_items/1","items":[]},"type_catalog":{"schema":"type_catalog/1","types":{}}}`,
++			path: "testplan_items.items",
++		},
++		{
++			name: "enabled is a string",
++			body: `{"schema":"testplan_items_bundle/1","testplan_items":{"schema":"testplan_items/1","items":[{"item_key":"M1","seq":1,"outputs":[{"name":"N","code":"C","source_key":"S","enabled":"true"}]}]},"type_catalog":{"schema":"type_catalog/1","types":{}}}`,
++			path: "testplan_items.items[0].outputs[0].enabled",
++		},
++		{
++			name: "item without outputs",
++			body: `{"schema":"testplan_items_bundle/1","testplan_items":{"schema":"testplan_items/1","items":[{"item_key":"M1","seq":1}]},"type_catalog":{"schema":"type_catalog/1","types":{}}}`,
++			path: "testplan_items.items[0].outputs",
++		},
++		{
++			name: "type catalog missing",
++			body: `{"schema":"testplan_items_bundle/1","testplan_items":{"schema":"testplan_items/1","items":[{"item_key":"M1","seq":1,"outputs":[]}]}}`,
++			path: "type_catalog",
++		},
++		{
++			name: "fractional seq",
++			body: `{"schema":"testplan_items_bundle/1","testplan_items":{"schema":"testplan_items/1","items":[{"item_key":"M1","seq":1.5,"outputs":[]}]},"type_catalog":{"schema":"type_catalog/1","types":{}}}`,
++			path: "testplan_items.items[0].seq",
++		},
++		{
++			name: "output name missing",
++			body: `{"schema":"testplan_items_bundle/1","testplan_items":{"schema":"testplan_items/1","items":[{"item_key":"M1","seq":1,"outputs":[{"code":"C","source_key":"S","enabled":true}]}]},"type_catalog":{"schema":"type_catalog/1","types":{}}}`,
++			path: "testplan_items.items[0].outputs[0].name",
++		},
++	}
++
++	for _, test := range tests {
++		t.Run(test.name, func(t *testing.T) {
++			err := Validate([]byte(test.body))
++			var validationErr *ValidationError
++			if !errors.As(err, &validationErr) {
++				t.Fatalf("Validate() error = %v, want *ValidationError", err)
++			}
++			if !strings.Contains(validationErr.Error(), test.path) {
++				t.Errorf("Validate() error = %q, want path %q", validationErr.Error(), test.path)
++			}
++		})
++	}
++}
++
++func TestValidateGoldenBundle(t *testing.T) {
++	body, err := os.ReadFile("testdata/golden_bundle.json")
++	if err != nil {
++		t.Fatalf("read golden bundle: %v", err)
++	}
++	if err := Validate(body); err != nil {
++		t.Fatalf("Validate() error = %v", err)
++	}
++}
++
++func TestValidateAllowsUnknownKeys(t *testing.T) {
++	body := `{"schema":"testplan_items_bundle/1","extra":{"anything":true},"testplan_items":{"schema":"testplan_items/1","items":[{"item_key":"M1","seq":1,"outputs":[],"unknown":"allowed"}]},"type_catalog":{"schema":"type_catalog/1","types":{},"future":null}}`
++	if err := Validate([]byte(body)); err != nil {
++		t.Fatalf("Validate() error = %v", err)
++	}
++}

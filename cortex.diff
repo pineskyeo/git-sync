@@ -1,0 +1,963 @@
+diff --git a/plugins/cortex-production/include/cortex_production/p9000_testplan_items.h b/plugins/cortex-production/include/cortex_production/p9000_testplan_items.h
+index fd7b6960..e72428a2 100644
+--- a/plugins/cortex-production/include/cortex_production/p9000_testplan_items.h
++++ b/plugins/cortex-production/include/cortex_production/p9000_testplan_items.h
+@@ -35,6 +35,17 @@ status_t prod_p9000_testplan_items_fetch(const char *synapse_url,
+                                          char *detail,
+                                          size_t detail_sz);
+ 
++status_t prod_p9000_testplan_items_ref_from_response(const char *response_json,
++                                                     char **out_ref_raw);
++
++status_t prod_p9000_testplan_items_to_build_input_text(
++    const char *raw,
++    size_t len,
++    const prod_p9000_testplan_items_opts_t *opts,
++    char **out_text,
++    char *detail,
++    size_t detail_sz);
++
+ status_t prod_p9000_testplan_items_to_build_input(
+     const char *raw,
+     size_t len,
+diff --git a/plugins/cortex-production/include/cortex_production/prod_profile.h b/plugins/cortex-production/include/cortex_production/prod_profile.h
+index 9b5e3f0c..6289f1e2 100644
+--- a/plugins/cortex-production/include/cortex_production/prod_profile.h
++++ b/plugins/cortex-production/include/cortex_production/prod_profile.h
+@@ -164,6 +164,8 @@ typedef struct {
+      * fills these paths so all wafer build inputs bind to the same run
+      * snapshot. */
+     char                    condition_catalog_path[PROD_PATH_MAX];
++    const char             *testplan_items_raw;
++    size_t                  testplan_items_len;
+     char                    algorithm_manifest_path[PROD_PATH_MAX];
+ 
+     char                    run_id[PROD_RUN_ID_MAX]; /* "" when preview-only */
+diff --git a/plugins/cortex-production/src/p9000_testplan_items.c b/plugins/cortex-production/src/p9000_testplan_items.c
+index 7c63ba57..08ff8434 100644
+--- a/plugins/cortex-production/src/p9000_testplan_items.c
++++ b/plugins/cortex-production/src/p9000_testplan_items.c
+@@ -1509,7 +1509,8 @@ static status_t p9k_build_group(p9k_buf_t *groups, size_t group_index,
+             st = p9k_buf_append_json_string(groups, variable_name.data);
+         if (st == OK)
+             st = p9k_buf_append_cstr(groups,
+-                ",\"type\":\"REAL\",\"source_key\":");
++                ",\"type\":\"REAL\",\"resolution_status\":\"resolved\","
++                "\"identity_source\":\"algorithm_manifest\",\"source_key\":");
+         if (st == OK) st = p9k_buf_append_json_string(groups, source_key);
+         if (st == OK)
+             st = p9k_buf_append_cstr(groups, "},\"resolved_condition\":{");
+@@ -1606,6 +1607,23 @@ static status_t p9k_append_envelope(
+     if (st == OK) st = p9k_buf_append_json_string(doc, variant_id);
+     if (st == OK) st = p9k_buf_append_cstr(doc, ",\"mask_signature\":");
+     if (st == OK) st = p9k_buf_append_json_string(doc, mask_signature);
++    if (st == OK)
++        st = p9k_buf_append_cstr(doc,
++            "}],\"mask_signatures\":[{\"mask_signature\":");
++    if (st == OK) st = p9k_buf_append_json_string(doc, mask_signature);
++    if (st == OK) st = p9k_buf_append_cstr(doc, ",\"items\":[");
++    if (st != OK) goto nomem;
++    for (i = 0; i < module_count; i++) {
++        if (i > 0U) st = p9k_buf_append_char(doc, ',');
++        if (st == OK) st = p9k_buf_append_cstr(doc, "{\"module\":");
++        if (st == OK) st = p9k_buf_append_json_string(doc, modules[i]);
++        if (st == OK) st = p9k_buf_append_char(doc, '}');
++        if (st != OK) goto nomem;
++    }
++    st = p9k_buf_append_cstr(doc,
++        "]}],\"die_masks\":[{\"die\":{\"x\":10,\"y\":20},"
++        "\"mask_signature\":");
++    if (st == OK) st = p9k_buf_append_json_string(doc, mask_signature);
+     if (st == OK)
+         st = p9k_buf_append_cstr(doc,
+             "}],\"probe\":{\"name\":\"Probe\",\"probe_card\":\"CARD_A\","
+@@ -1615,7 +1633,10 @@ static status_t p9k_append_envelope(
+     if (st == OK) st = p9k_buf_append_json_string(doc, variant_id);
+     if (st == OK) st = p9k_buf_append_cstr(doc, ",\"mask_signature\":");
+     if (st == OK) st = p9k_buf_append_json_string(doc, mask_signature);
+-    if (st == OK) st = p9k_buf_append_cstr(doc, ",\"groups\":[");
++    if (st == OK) st = p9k_buf_append_cstr(doc,
++        ",\"algorithm_manifest_ref\":\"testplan_items_bundle/1\","
++        "\"algorithm_output_manifest_ref\":\"testplan_items_bundle/1\","
++        "\"groups\":[");
+     if (st == OK) st = p9k_buf_append_mem(doc, groups->data, groups->len);
+     if (st == OK) st = p9k_buf_append_cstr(doc, "]}]}");
+     if (st != OK) goto nomem;
+@@ -1628,11 +1649,56 @@ nomem:
+                      "out of memory building p9000_build_input");
+ }
+ 
+-status_t prod_p9000_testplan_items_to_build_input(
++status_t prod_p9000_testplan_items_ref_from_response(const char *response_json,
++                                                     char **out_ref_raw) {
++    static const char *ref_jpath = "data.context.testplan_items_ref";
++    json_doc_t *doc = NULL;
++    json_type_t type;
++    char *raw = NULL;
++    status_t st;
++
++    if (!out_ref_raw) return ERR_INVAL;
++    *out_ref_raw = NULL;
++    if (!response_json || response_json[0] == '\0') return ERR_INVAL;
++
++    st = json_parse(response_json, &doc);
++    if (st != OK || !doc) {
++        if (doc) (void)json_destroy(doc);
++        return ERR_INVAL;
++    }
++
++    st = json_get_type_by_jpath(doc, ref_jpath, &type);
++    if (st == ERR_NOMEM) {
++        (void)json_destroy(doc);
++        return ERR_NOMEM;
++    }
++    if (st != OK) {
++        /* Path not found (leaf or a missing parent object): the ref is absent.
++         * The doc parsed successfully, so any other lookup failure is also
++         * treated as absent, matching first_raw_by_jpaths in test_info_gen.c. */
++        (void)json_destroy(doc);
++        return OK;
++    }
++    if (type != PS_JSON_OBJECT) {
++        (void)json_destroy(doc);
++        return ERR_INVAL;
++    }
++
++    st = json_get_raw_by_jpath(doc, ref_jpath, &raw);
++    (void)json_destroy(doc);
++    if (st != OK || !raw) {
++        free(raw);
++        return st == OK ? ERR_NOMEM : st;
++    }
++    *out_ref_raw = raw;
++    return OK;
++}
++
++status_t prod_p9000_testplan_items_to_build_input_text(
+     const char *raw,
+     size_t len,
+     const prod_p9000_testplan_items_opts_t *opts,
+-    json_doc_t **out,
++    char **out_text,
+     char *detail,
+     size_t detail_sz) {
+     p9k_json_value_t *root = NULL;
+@@ -1650,12 +1716,11 @@ status_t prod_p9000_testplan_items_to_build_input(
+     const char *execution_group_id;
+     const char *mask_signature;
+     const char *flatzone;
+-    json_doc_t *parsed = NULL;
+     status_t st;
+ 
+     p9k_detail_clear(detail, detail_sz);
+-    if (!out) return ERR_INVAL;
+-    *out = NULL;
++    if (!out_text) return ERR_INVAL;
++    *out_text = NULL;
+     if (!raw || len == 0U || !opts)
+         return p9k_error(detail, detail_sz, ERR_INVAL,
+                          "raw, len, and opts are required");
+@@ -1697,23 +1762,51 @@ status_t prod_p9000_testplan_items_to_build_input(
+                              execution_group_id, mask_signature, flatzone,
+                              modules, module_count, detail, detail_sz);
+     if (st != OK) goto done;
+-    st = json_parse(document.data, &parsed);
++    *out_text = document.data;
++    document.data = NULL;
++    document.len = 0U;
++    document.cap = 0U;
++    st = OK;
++
++done:
++    free(modules);
++    p9k_buf_free(&document);
++    p9k_buf_free(&groups);
++    p9k_json_free(root);
++    return st;
++}
++
++status_t prod_p9000_testplan_items_to_build_input(
++    const char *raw,
++    size_t len,
++    const prod_p9000_testplan_items_opts_t *opts,
++    json_doc_t **out,
++    char *detail,
++    size_t detail_sz) {
++    char *document = NULL;
++    json_doc_t *parsed = NULL;
++    status_t st;
++
++    p9k_detail_clear(detail, detail_sz);
++    if (!out) return ERR_INVAL;
++    *out = NULL;
++
++    st = prod_p9000_testplan_items_to_build_input_text(
++        raw, len, opts, &document, detail, detail_sz);
++    if (st == OK) st = json_parse(document, &parsed);
+     if (st != OK) {
+-        (void)p9k_error(detail, detail_sz, st,
+-                        "generated p9000_build_input is not valid JSON (status=%d)",
+-                        (int)st);
++        if (document)
++            (void)p9k_error(detail, detail_sz, st,
++                            "generated p9000_build_input is not valid JSON (status=%d)",
++                            (int)st);
+         goto done;
+     }
+     *out = parsed;
+     parsed = NULL;
+-    st = OK;
+ 
+ done:
+     if (parsed) (void)json_destroy(parsed);
+-    free(modules);
+-    p9k_buf_free(&document);
+-    p9k_buf_free(&groups);
+-    p9k_json_free(root);
++    free(document);
+     return st;
+ }
+ 
+diff --git a/plugins/cortex-production/src/profile_pipeline.c b/plugins/cortex-production/src/profile_pipeline.c
+index c7ae9dd8..16b4bebd 100644
+--- a/plugins/cortex-production/src/profile_pipeline.c
++++ b/plugins/cortex-production/src/profile_pipeline.c
+@@ -43,6 +43,7 @@
+ #include "cortex_production/prod_artifact.h"
+ #include "cortex_production/prod_ctx.h"
+ #include "cortex_production/prod_p9000.h"
++#include "cortex_production/p9000_testplan_items.h"
+ #include "cortex_production/framework_tplname.h"
+ #include "cortex_production/prod_resolver.h"
+ #include "cortex_production/prod_run.h"
+@@ -1446,6 +1447,8 @@ static status_t write_p9000_artifacts(prod_ctx_t *ctx,
+     string_t *body = NULL;
+     json_doc_t *build_doc = NULL;
+     const char *raw = NULL;
++    char *converted_raw = NULL;
++    char mat_name[33] = {0};
+     status_t st;
+     long t_total0 = now_ms();
+     long t_phase0 = t_total0;
+@@ -1474,39 +1477,75 @@ static status_t write_p9000_artifacts(prod_ctx_t *ctx,
+     }
+ 
+     t_phase0 = now_ms();
+-    if (catalogs && catalogs->resolver_enabled) {
+-        char render_detail[PROD_PROFILE_DETAIL_MAX] = {0};
+-        st = prod_profile_artifact_render_p9000_build_input_resolved_for_group(
+-                 result, wp, input->dcop_model_doc, &catalogs->resolver,
+-                 testplan_group_id, &body, render_detail,
+-                 sizeof(render_detail));
+-        if (st != OK && render_detail[0])
+-            set_profile_write_failure(failure, render_detail);
++    if (input->testplan_items_raw) {
++        prod_p9000_testplan_items_opts_t opts;
++        char convert_detail[PROD_PROFILE_DETAIL_MAX] = {0};
++        memset(&opts, 0, sizeof(opts));
++        opts.run_id = input->run_id;
++        opts.lot_id = input->lot_id;
++        opts.partid = input->master_partid;
++        opts.profile_id = wp->profile->profile_id;
++        opts.wafer_slot = wp->wafer_slot;
++        opts.testplan_name = mat_name;
++
++        st = build_framework_testplan_name(input->run_id,
++                                           wp->profile->profile_id,
++                                           testplan_group_id, mat_name,
++                                           sizeof(mat_name));
++        if (st != OK) {
++            set_profile_write_failure(
++                failure, "p9000 materialized testplan name compose failed");
++            goto out;
++        }
++        st = prod_p9000_testplan_items_to_build_input_text(
++                 input->testplan_items_raw, input->testplan_items_len, &opts,
++                 &converted_raw, convert_detail, sizeof(convert_detail));
++        if (st != OK) {
++            if (convert_detail[0])
++                set_profile_write_failure(failure, convert_detail);
++            else
++                set_profile_write_failure(
++                    failure, "p9000 testplan_items build input conversion failed");
++            goto out;
++        }
++        raw = converted_raw;
++        log_p9k_artifact_phase(input, wp, "build_input_render",
++                               now_ms() - t_phase0);
+     } else {
+-        st = prod_profile_artifact_render_p9000_build_input_resolved_for_group(
+-                 result, wp, input->dcop_model_doc, NULL, testplan_group_id,
+-                 &body, NULL, 0U);
+-    }
+-    if (st != OK) {
+-        char detail[PROD_PROFILE_DETAIL_MAX] = {0};
+-        if (describe_p9000_resolution_failure(
+-                wp, input->dcop_model_doc, condition_catalog_doc,
+-                algorithm_manifest_doc, condition_catalog_path,
+-                detail, sizeof(detail)) && detail[0]) {
+-            set_profile_write_failure(failure, detail);
+-        } else if (!failure || !failure->detail[0]) {
++        if (catalogs && catalogs->resolver_enabled) {
++            char render_detail[PROD_PROFILE_DETAIL_MAX] = {0};
++            st = prod_profile_artifact_render_p9000_build_input_resolved_for_group(
++                     result, wp, input->dcop_model_doc, &catalogs->resolver,
++                     testplan_group_id, &body, render_detail,
++                     sizeof(render_detail));
++            if (st != OK && render_detail[0])
++                set_profile_write_failure(failure, render_detail);
++        } else {
++            st = prod_profile_artifact_render_p9000_build_input_resolved_for_group(
++                     result, wp, input->dcop_model_doc, NULL, testplan_group_id,
++                     &body, NULL, 0U);
++        }
++        if (st != OK) {
++            char detail[PROD_PROFILE_DETAIL_MAX] = {0};
++            if (describe_p9000_resolution_failure(
++                    wp, input->dcop_model_doc, condition_catalog_doc,
++                    algorithm_manifest_doc, condition_catalog_path,
++                    detail, sizeof(detail)) && detail[0]) {
++                set_profile_write_failure(failure, detail);
++            } else if (!failure || !failure->detail[0]) {
++                set_profile_write_failure(failure,
++                                          "p9000 method resolver/build input render failed");
++            }
++            goto out;
++        }
++        log_p9k_artifact_phase(input, wp, "build_input_render",
++                               now_ms() - t_phase0);
++        if (string_c_str(body, &raw) != OK || !raw) {
++            st = ERR_INVAL;
+             set_profile_write_failure(failure,
+-                                      "p9000 method resolver/build input render failed");
++                                      "p9000 build input render buffer failed");
++            goto out;
+         }
+-        goto out;
+-    }
+-    log_p9k_artifact_phase(input, wp, "build_input_render",
+-                           now_ms() - t_phase0);
+-    if (string_c_str(body, &raw) != OK || !raw) {
+-        st = ERR_INVAL;
+-        set_profile_write_failure(failure,
+-                                  "p9000 build input render buffer failed");
+-        goto out;
+     }
+     t_phase0 = now_ms();
+     st = prod_mkdir_p_for_file(path);
+@@ -1547,8 +1586,10 @@ static status_t write_p9000_artifacts(prod_ctx_t *ctx,
+     t_phase0 = now_ms();
+     st = prod_p9000_normalized_write_dir(normalized_dir, build_doc);
+     if (st != OK) {
+-        set_profile_write_failure(failure,
+-                                  "p9000 normalized spec write failed");
++        char detail[PROD_PROFILE_DETAIL_MAX] = {0};
++        snprintf(detail, sizeof(detail),
++                 "p9000 normalized spec write failed status=%d", (int)st);
++        set_profile_write_failure(failure, detail);
+         goto out;
+     }
+     log_p9k_artifact_phase(input, wp, "normalized_write",
+@@ -1567,7 +1608,6 @@ static status_t write_p9000_artifacts(prod_ctx_t *ctx,
+      * FNV-1a of run+profile+group) so the .tplx #Limit line and the .limx/.lim
+      * #Test Plan lines reference the same paths the framework handoff
+      * materializes to under <limit_dir>/<testplan_dir>. */
+-    char mat_name[33];
+     char limx_ref[PROD_PATH_MAX];   /* <limit_dir>/<name>       — tplx #Limit  */
+     char tplx_ref[PROD_PATH_MAX];   /* <testplan_dir>/<name>.tplx — .limx ref  */
+     char tpl_ref[PROD_PATH_MAX];    /* <testplan_dir>/<name>.tpl  — .lim  ref  */
+@@ -1575,13 +1615,16 @@ static status_t write_p9000_artifacts(prod_ctx_t *ctx,
+         ? ctx->framework_limit_dir : PROD_DEFAULT_FRAMEWORK_LIMIT_DIR;
+     const char *testplan_dir = ctx->framework_testplan_dir[0]
+         ? ctx->framework_testplan_dir : PROD_DEFAULT_FRAMEWORK_TESTPLAN_DIR;
+-    st = build_framework_testplan_name(input->run_id, wp->profile->profile_id,
+-                                       testplan_group_id, mat_name,
+-                                       sizeof(mat_name));
+-    if (st != OK) {
+-        set_profile_write_failure(failure,
+-                                  "p9000 materialized testplan name compose failed");
+-        goto out;
++    if (!mat_name[0]) {
++        st = build_framework_testplan_name(input->run_id,
++                                           wp->profile->profile_id,
++                                           testplan_group_id, mat_name,
++                                           sizeof(mat_name));
++        if (st != OK) {
++            set_profile_write_failure(
++                failure, "p9000 materialized testplan name compose failed");
++            goto out;
++        }
+     }
+     snprintf(limx_ref, sizeof(limx_ref), "%s/%s", limit_dir, mat_name);
+     snprintf(tplx_ref, sizeof(tplx_ref), "%s/%s.tplx", testplan_dir, mat_name);
+@@ -1662,6 +1705,7 @@ out:
+                  now_ms() - t_total0);
+     }
+     if (build_doc) json_destroy(build_doc);
++    free(converted_raw);
+     if (body) {
+         string_destroy(body);
+         free(body);
+diff --git a/plugins/cortex-production/src/test_info_gen.c b/plugins/cortex-production/src/test_info_gen.c
+index 4264302b..bb6b25ed 100644
+--- a/plugins/cortex-production/src/test_info_gen.c
++++ b/plugins/cortex-production/src/test_info_gen.c
+@@ -18,6 +18,7 @@
+ 
+ #include "cortex_production/prod_test_info_gen.h"
+ 
++#include "cortex_production/p9000_testplan_items.h"
+ #include "cortex_production/prod_artifact.h"
+ #include "cortex_production/prod_design.h"
+ #include "cortex_production/prod_profile.h"
+@@ -2289,6 +2290,9 @@ static status_t run_profile_substages(const prod_test_info_gen_input_t *in,
+     json_doc_t *resolve_flatzones_doc = NULL;
+     json_doc_t *probe_card_info_doc = NULL, *eqp_info_doc = NULL;
+     json_doc_t *action_doc = NULL, *result_header_doc = NULL;
++    char *testplan_items_ref_raw = NULL;
++    char *testplan_items_raw = NULL;
++    size_t testplan_items_len = 0;
+     status_t st;
+     /* Names the doc that failed. Without it the stage reports only a
+      * status number for six different inputs, and "load failed (-5)"
+@@ -2376,6 +2380,24 @@ static status_t run_profile_substages(const prod_test_info_gen_input_t *in,
+              sizeof(input.equipment_config_path),
+              in->in->equipment_config_path);
+ 
++    char detail[PROD_PROFILE_DETAIL_MAX] = {0};
++    st = prod_p9000_testplan_items_ref_from_response(
++             in->synapse_response_json, &testplan_items_ref_raw);
++    if (st != OK) {
++        snprintf(detail, sizeof(detail),
++                 "testplan_items ref extraction failed (status=%d)", (int)st);
++        goto fail_testplan_items;
++    }
++    if (testplan_items_ref_raw) {
++        st = prod_p9000_testplan_items_fetch(
++                 in->ctx->synapse_url, testplan_items_ref_raw, NULL, NULL,
++                 &testplan_items_raw, &testplan_items_len,
++                 detail, sizeof(detail));
++        if (st != OK) goto fail_testplan_items;
++        input.testplan_items_raw = testplan_items_raw;
++        input.testplan_items_len = testplan_items_len;
++    }
++
+     prod_profile_result_t result;
+     memset(&result, 0, sizeof(result));
+     prod_profile_failure_t failure;
+@@ -2427,6 +2449,12 @@ fail_dcop_model:
+              (int)st);
+     goto cleanup;
+ 
++fail_testplan_items:
++    copy_str(err_code, err_code_sz, "TESTPLAN_ITEMS_FETCH_FAIL");
++    snprintf(err_msg, err_msg_sz, "%s",
++             detail[0] ? detail : "testplan_items fetch failed");
++    goto cleanup;
++
+ fail_registry:
+     if (!err_code[0])
+         copy_str(err_code, err_code_sz, "P9000_REGISTRY_BUNDLE_FAIL");
+@@ -2437,6 +2465,8 @@ fail_registry:
+     }
+ 
+ cleanup:
++    free(testplan_items_raw);
++    free(testplan_items_ref_raw);
+     if (ldp_doc)               json_destroy(ldp_doc);
+     if (product_info_doc)      json_destroy(product_info_doc);
+     if (probe_card_info_doc)   json_destroy(probe_card_info_doc);
+diff --git a/tests/functional/run_functional.sh b/tests/functional/run_functional.sh
+index 45587eb5..c3678b5f 100755
+--- a/tests/functional/run_functional.sh
++++ b/tests/functional/run_functional.sh
+@@ -333,6 +333,8 @@ for src in "${SCRIPT_DIR}"/test_*.c; do
+             extra_objs="${extra_objs} ${PROD_PLUGIN_DIR}/src/p9000_normalized.o"
+             extra_objs="${extra_objs} ${PROD_PLUGIN_DIR}/src/p9000_algorithm_manifest.o"
+             extra_objs="${extra_objs} ${PROD_PLUGIN_DIR}/src/p9000_condition_catalog.o"
++            extra_objs="${extra_objs} ${PROD_PLUGIN_DIR}/src/p9000_testplan_items.o"
++            extra_objs="${extra_objs} ${REPO_ROOT}/build/port/http_client.o"
+             extra_objs="${extra_objs} ${PROD_PLUGIN_DIR}/src/profile_substage.o"
+             extra_objs="${extra_objs} ${PROD_PLUGIN_DIR}/src/design_path_guard.o"
+             extra_objs="${extra_objs} ${PROD_PLUGIN_DIR}/src/design_die_expand.o"
+@@ -409,6 +411,7 @@ for src in "${SCRIPT_DIR}"/test_*.c; do
+             extra_objs="${extra_objs} ${PROD_PLUGIN_DIR}/src/p9000_normalized.o"
+             extra_objs="${extra_objs} ${PROD_PLUGIN_DIR}/src/p9000_algorithm_manifest.o"
+             extra_objs="${extra_objs} ${PROD_PLUGIN_DIR}/src/p9000_condition_catalog.o"
++            extra_objs="${extra_objs} ${PROD_PLUGIN_DIR}/src/p9000_testplan_items.o"
+             extra_objs="${extra_objs} ${PROD_PLUGIN_DIR}/src/profile_substage.o"
+             extra_objs="${extra_objs} ${PROD_PLUGIN_DIR}/src/resolver_catalog_loader.o"
+             extra_objs="${extra_objs} ${PROD_PLUGIN_DIR}/src/resolver_catalog_artifact.o"
+diff --git a/tests/functional/test_production_p9000_artifact.c b/tests/functional/test_production_p9000_artifact.c
+index b077aab9..f7b30d3c 100644
+--- a/tests/functional/test_production_p9000_artifact.c
++++ b/tests/functional/test_production_p9000_artifact.c
+@@ -3067,6 +3067,26 @@ static int test_testplan_items_success_and_tplx_types(void) {
+     if (doc) json_destroy(doc);
+     ASSERT(converted, "testplan_items bundle converts to build input");
+ 
++    char *build_input = NULL;
++    st = prod_p9000_testplan_items_to_build_input_text(
++        TESTPLAN_ITEMS_BUNDLE, strlen(TESTPLAN_ITEMS_BUNDLE), &opts,
++        &build_input, detail, sizeof(detail));
++    int build_input_written = st == OK && build_input != NULL;
++    if (st != OK)
++        fprintf(stderr, "  testplan_items detail: st=%d %s\n", (int)st, detail);
++    ASSERT(build_input_written, "testplan_items bundle emits build input text");
++    ASSERT(strstr(build_input, "algorithm_manifest_ref") != NULL,
++           "build input text contains algorithm_manifest_ref");
++    ASSERT(strstr(build_input, "resolution_status") != NULL,
++           "build input text contains resolution_status");
++    ASSERT(strstr(build_input, "identity_source") != NULL,
++           "build input text contains identity_source");
++    ASSERT(strstr(build_input, "mask_signatures") != NULL,
++           "build input text contains mask_signatures");
++    ASSERT(strstr(build_input, "die_masks") != NULL,
++           "build input text contains die_masks");
++    free(build_input);
++
+     st = prod_p9000_testplan_items_write_tplx(
+         &paths, TESTPLAN_ITEMS_BUNDLE, strlen(TESTPLAN_ITEMS_BUNDLE),
+         &opts, detail, sizeof(detail));
+@@ -3236,6 +3256,122 @@ static int test_testplan_items_string_expression_is_verbatim(void) {
+     return 0;
+ }
+ 
++static int test_testplan_items_ref_from_response(void) {
++    static const char *SHA =
++        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
++    static const char *URI =
++        "/api/v1/synapse/artifacts/testplan-items/ref-response";
++    static const char *RESPONSE =
++        "{\"data\":{\"context\":{\"testplan_items_ref\":{"
++        "\"uri\":\"/api/v1/synapse/artifacts/testplan-items/ref-response\","
++        "\"encoding\":\"identity\","
++        "\"sha256\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}}}}";
++    char *ref = NULL;
++    status_t st = prod_p9000_testplan_items_ref_from_response(RESPONSE, &ref);
++    int present = st == OK && ref != NULL && strstr(ref, SHA) != NULL &&
++                  strstr(ref, URI) != NULL;
++    free(ref);
++    ref = NULL;
++    ASSERT(present, "response testplan_items_ref returns its raw JSON object");
++
++    st = prod_p9000_testplan_items_ref_from_response(
++        "{\"data\":{\"context\":{}}}", &ref);
++    ASSERT(st == OK && ref == NULL,
++           "absent response testplan_items_ref returns OK and NULL");
++
++    st = prod_p9000_testplan_items_ref_from_response(
++        "{\"data\":{\"context\":{\"testplan_items_ref\":\"not-an-object\"}}}",
++        &ref);
++    ASSERT(st == ERR_INVAL && ref == NULL,
++           "non-object response testplan_items_ref is rejected");
++
++    st = prod_p9000_testplan_items_ref_from_response(NULL, &ref);
++    ASSERT(st == ERR_INVAL && ref == NULL,
++           "NULL synapse response is rejected");
++    return 0;
++}
++
++static int test_testplan_items_to_build_input_text(void) {
++    prod_p9000_testplan_items_opts_t opts = testplan_items_opts();
++    char detail[512];
++    char *text = NULL;
++    json_doc_t *doc = NULL;
++    json_doc_t *text_doc = NULL;
++    status_t st = prod_p9000_testplan_items_to_build_input_text(
++        TESTPLAN_ITEMS_BUNDLE, strlen(TESTPLAN_ITEMS_BUNDLE), &opts, &text,
++        detail, sizeof(detail));
++    ASSERT(st == OK && text != NULL,
++           "testplan_items bundle converts to build input text");
++
++    st = prod_p9000_testplan_items_to_build_input(
++        TESTPLAN_ITEMS_BUNDLE, strlen(TESTPLAN_ITEMS_BUNDLE), &opts, &doc,
++        detail, sizeof(detail));
++    ASSERT(st == OK && doc != NULL,
++           "testplan_items bundle still converts to a build input document");
++
++    st = json_parse(text, &text_doc);
++    free(text);
++    text = NULL;
++    ASSERT(st == OK && text_doc != NULL,
++           "returned build input text parses as JSON");
++
++    size_t doc_groups = 0U;
++    size_t text_groups = 0U;
++    ASSERT(json_get_array_size_by_jpath(
++               doc, "output_route_seed[0].groups", &doc_groups) == OK &&
++               json_get_array_size_by_jpath(
++                   text_doc, "output_route_seed[0].groups", &text_groups) == OK,
++           "read output_route_seed group counts from both documents");
++    ASSERT(doc_groups == text_groups,
++           "text and document conversions have the same group count");
++
++    size_t doc_outputs = 0U;
++    size_t text_outputs = 0U;
++    for (size_t i = 0U; i < doc_groups; i++) {
++        char jpath[96];
++        size_t doc_group_outputs = 0U;
++        size_t text_group_outputs = 0U;
++        snprintf(jpath, sizeof(jpath),
++                 "output_route_seed[0].groups[%zu].outputs", i);
++        ASSERT(json_get_array_size_by_jpath(
++                   doc, jpath, &doc_group_outputs) == OK &&
++                   json_get_array_size_by_jpath(
++                       text_doc, jpath, &text_group_outputs) == OK,
++               "read output counts from both conversions");
++        doc_outputs += doc_group_outputs;
++        text_outputs += text_group_outputs;
++    }
++    ASSERT(doc_outputs == text_outputs,
++           "text and document conversions have the same output count");
++
++    const char *doc_item_name = NULL;
++    const char *text_item_name = NULL;
++    ASSERT(json_get_string_by_jpath(
++               doc, "output_route_seed[0].groups[0].outputs[0].item_name",
++               &doc_item_name) == OK &&
++               json_get_string_by_jpath(
++                   text_doc,
++                   "output_route_seed[0].groups[0].outputs[0].item_name",
++                   &text_item_name) == OK,
++           "read first item names from both conversions");
++    ASSERT(doc_item_name != NULL && text_item_name != NULL &&
++               strcmp(doc_item_name, text_item_name) == 0,
++           "text and document conversions have the same first item name");
++    (void)json_destroy(doc);
++    (void)json_destroy(text_doc);
++
++    char *raw = replace_once(TESTPLAN_ITEMS_BUNDLE,
++                             "\"seq\":2", "\"seq\":0");
++    ASSERT(raw != NULL, "make decreasing-seq testplan_items bundle");
++    st = prod_p9000_testplan_items_to_build_input_text(
++        raw, strlen(raw), &opts, &text, detail, sizeof(detail));
++    int rejected = st != OK && text == NULL;
++    free(text);
++    free(raw);
++    ASSERT(rejected, "invalid bundle returns no build input text");
++    return 0;
++}
++
+ static status_t testplan_items_fake_get(const char *url, int timeout_ms,
+                                         string_t **out_body, void *udata) {
+     int *calls = udata;
+@@ -3477,6 +3613,8 @@ int main(void) {
+     failed += test_testplan_items_validation_errors();
+     failed += test_testplan_items_duplicate_output_name_accepted();
+     failed += test_testplan_items_string_expression_is_verbatim();
++    failed += test_testplan_items_ref_from_response();
++    failed += test_testplan_items_to_build_input_text();
+     failed += test_testplan_items_fetch_with_fake_get();
+     failed += test_testplan_items_http_verify_cases();
+     if (failed == 0) {
+diff --git a/tests/functional/test_production_profile_generate.c b/tests/functional/test_production_profile_generate.c
+index 2fd5e4b5..8bcb4196 100644
+--- a/tests/functional/test_production_profile_generate.c
++++ b/tests/functional/test_production_profile_generate.c
+@@ -77,6 +77,10 @@ static const char *RUN_ID_BAD_CONDITION =
+     "prod-LOT_SAMPLE_001-STEP_SAMPLE_A-20260506T120000Z-badcond";
+ static const char *RUN_ID_TOKEN_OVERRIDE =
+     "prod-LOT_SAMPLE_001-STEP_SAMPLE_A-20260506T120000Z-tokenoverride";
++static const char *RUN_ID_TESTPLAN_ITEMS =
++    "prod-LOT_SAMPLE_001-STEP_SAMPLE_A-20260506T120000Z-items";
++static const char *RUN_ID_TESTPLAN_ITEMS_BAD_SEQ =
++    "prod-LOT_SAMPLE_001-STEP_SAMPLE_A-20260506T120000Z-items-badseq";
+ /* Its own run dir: the zero-profile case asserts a file is absent-then-
+  * written, so it must not inherit artifacts another test already produced. */
+ static const char *RUN_ID_ZERO_PROFILE =
+@@ -623,6 +627,41 @@ static const char *FIX_ALGORITHM_MANIFEST_WITH_TOKEN =
+     "\"variable_name\":\"Iread\",\"type\":\"REAL\","
+     "\"source_key\":\"Multi_OUTPUT1\"}]}]}";
+ 
++static const char *TESTPLAN_ITEMS_BUNDLE =
++    "{"
++    "\"schema\":\"testplan_items_bundle/1\","
++    "\"testplan_items\":{\"schema\":\"testplan_items/1\",\"items\":["
++    "{\"item_key\":\"I1\",\"seq\":1,\"module\":\"M1\",\"dut\":\"D1\","
++    "\"group\":\"NOM\",\"dut_type\":\"FET\",\"meas_code\":\"VT\","
++    "\"sdk_algorithm\":\"ALG_VT\",\"outputs\":["
++    "{\"code\":\"VTLIN\","
++    "\"name\":\"D1~VTLIN_NOM\",\"source_key\":\"SRC_VTLIN\","
++    "\"enabled\":true},"
++    "{\"code\":\"VTSAT\","
++    "\"name\":\"D1~VTSAT_NOM\",\"source_key\":\"SRC_VTSAT\","
++    "\"enabled\":true}],"
++    "\"resolved_values\":{\"D\":1,\"VD\":0.05,\"N\":7,\"MODE\":\"LIN\"}},"
++    "{\"item_key\":\"I2\",\"seq\":2,\"module\":\"M1\",\"dut\":\"D2\","
++    "\"group\":\"DEFAULT\",\"dut_type\":\"FET\",\"meas_code\":\"VT\","
++    "\"sdk_algorithm\":\"ALG_VT\",\"outputs\":["
++    "{\"code\":\"VTLIN\","
++    "\"name\":\"D2~VTLIN\",\"source_key\":\"SRC_D2_VTLIN\","
++    "\"enabled\":true}],"
++    "\"resolved_values\":{\"D\":2,\"VD\":0.1,\"N\":8,\"MODE\":\"SAT\"}},"
++    "{\"item_key\":\"I3\",\"seq\":3,\"module\":\"M1\",\"dut\":\"D1\","
++    "\"group\":\"NOM\",\"dut_type\":\"FET\",\"meas_code\":\"VT\","
++    "\"sdk_algorithm\":\"ALG_VT\",\"outputs\":["
++    "{\"code\":\"VTGM\","
++    "\"name\":\"D1~VTGM_NOM\",\"source_key\":\"SRC_VTGM\","
++    "\"enabled\":true}],"
++    "\"resolved_values\":{\"D\":3,\"VD\":0.2,\"N\":9,\"MODE\":\"GM\"}}]},"
++    "\"type_catalog\":{\"schema\":\"type_catalog/1\",\"types\":{"
++    "\"FET\":{\"measurements\":{\"VT\":{"
++    "\"sdk_algorithm\":\"ALG_VT\",\"pin_keys\":[\"D\"],"
++    "\"params\":{\"VD\":{\"type\":\"REAL\"},"
++    "\"N\":{\"type\":\"INTEGER\"},\"MODE\":{\"type\":\"STRING\"}}"
++    "}}}}}}";
++
+ static int install_registry_fixture(void) {
+     char dir[1024];
+     snprintf(dir, sizeof(dir), "%s/%s", g_dir, REGISTRY_DIR);
+@@ -845,6 +884,8 @@ static int test_generate_writes_artifacts_with_run_id(void) {
+     ASSERT(lst == OK, "input loader OK");
+     ASSERT(input.write_artifacts == 1,
+            "write_artifacts on with run_id");
++    ASSERT(input.testplan_items_raw == NULL && input.testplan_items_len == 0U,
++           "testplan_items input defaults to disabled");
+ 
+     prod_profile_result_t result;
+     memset(&result, 0, sizeof(result));
+@@ -1290,6 +1331,118 @@ static int test_generate_writes_artifacts_with_run_id(void) {
+     return 0;
+ }
+ 
++static int test_generate_with_testplan_items_bundle(void) {
++    ASSERT(install_fixture(RUN_ID_TESTPLAN_ITEMS) == 0,
++           "testplan_items fixture install");
++
++    char body_buf[2048];
++    snprintf(body_buf, sizeof(body_buf),
++             "{\"mode\":\"verify\",\"lot_id\":\"LOT_SAMPLE_001\","
++             "\"stepid\":\"STEP_SAMPLE_A\",\"run_id\":\"%s\"}",
++             RUN_ID_TESTPLAN_ITEMS);
++
++    json_doc_t *body = NULL;
++    ASSERT(parse_body(body_buf, &body) == OK, "parse testplan_items body");
++
++    prod_ctx_t ctx;
++    make_ctx(&ctx);
++    prod_profile_input_owner_t owner;
++    prod_profile_input_t input;
++    prod_profile_failure_t failure;
++    status_t lst = prod_profile_input_load(&ctx, body, &owner, &input,
++                                           &failure);
++    json_destroy(body);
++    ASSERT(lst == OK, "input loader OK testplan_items");
++    input.testplan_items_raw = TESTPLAN_ITEMS_BUNDLE;
++    input.testplan_items_len = strlen(TESTPLAN_ITEMS_BUNDLE);
++
++    prod_profile_result_t result;
++    memset(&result, 0, sizeof(result));
++    status_t gst = prod_profile_generate(&ctx, &input, &result, &failure);
++    if (gst != OK)
++        fprintf(stderr, "  testplan_items generate detail: %s\n",
++                failure.detail);
++    ASSERT(gst == OK, "generate returns OK with testplan_items bundle");
++    ASSERT(result.profile_count == 1, "testplan_items profile produced");
++    ASSERT(result.wafer_plan_count == 1, "testplan_items wafer plan produced");
++
++    char group_dir[1024];
++    ASSERT(first_group_unit_dir(RUN_ID_TESTPLAN_ITEMS, "p001", group_dir,
++                                sizeof(group_dir)) == 1,
++           "testplan_items p9000 group dir written");
++    char path[1024];
++    snprintf(path, sizeof(path), "%s/staging/candidate.tplx", group_dir);
++    ASSERT(file_exists(path) == 1, "testplan_items candidate tplx written");
++    char *tplx = slurp(path);
++    ASSERT(tplx != NULL, "testplan_items candidate tplx readable");
++    ASSERT(strstr(tplx, "T1__D1~VTLIN_NOM") != NULL &&
++           strstr(tplx, "T1__D1~VTSAT_NOM") != NULL &&
++           strstr(tplx, "T1__D2~VTLIN") != NULL &&
++           strstr(tplx, "T1__D1~VTGM_NOM") != NULL,
++           "candidate tplx contains prefixed bundle output names");
++    ASSERT(strstr(tplx, "T1__IREAD") == NULL,
++           "testplan_items candidate does not fall back to DCOP output");
++    free(tplx);
++
++    prod_profile_result_destroy(&result);
++    prod_profile_input_owner_destroy(&owner);
++    return 0;
++}
++
++static int test_generate_testplan_items_bad_seq_does_not_fall_back(void) {
++    ASSERT(install_fixture(RUN_ID_TESTPLAN_ITEMS_BAD_SEQ) == 0,
++           "bad-seq testplan_items fixture install");
++
++    const char *seq_key = "\"item_key\":\"I2\",\"seq\":2";
++    char *bad_raw = malloc(strlen(TESTPLAN_ITEMS_BUNDLE) + 1U);
++    ASSERT(bad_raw != NULL, "allocate decreasing-seq bundle");
++    strcpy(bad_raw, TESTPLAN_ITEMS_BUNDLE);
++    char *seq = strstr(bad_raw, seq_key);
++    ASSERT(seq != NULL, "locate second testplan_items seq");
++    seq[strlen(seq_key) - 1U] = '0';
++
++    char body_buf[2048];
++    snprintf(body_buf, sizeof(body_buf),
++             "{\"mode\":\"verify\",\"lot_id\":\"LOT_SAMPLE_001\","
++             "\"stepid\":\"STEP_SAMPLE_A\",\"run_id\":\"%s\"}",
++             RUN_ID_TESTPLAN_ITEMS_BAD_SEQ);
++
++    json_doc_t *body = NULL;
++    ASSERT(parse_body(body_buf, &body) == OK, "parse bad-seq body");
++
++    prod_ctx_t ctx;
++    make_ctx(&ctx);
++    prod_profile_input_owner_t owner;
++    prod_profile_input_t input;
++    prod_profile_failure_t failure;
++    status_t lst = prod_profile_input_load(&ctx, body, &owner, &input,
++                                           &failure);
++    json_destroy(body);
++    ASSERT(lst == OK, "input loader OK bad-seq testplan_items");
++    input.testplan_items_raw = bad_raw;
++    input.testplan_items_len = strlen(bad_raw);
++
++    prod_profile_result_t result;
++    memset(&result, 0, sizeof(result));
++    status_t gst = prod_profile_generate(&ctx, &input, &result, &failure);
++    ASSERT(gst != OK, "decreasing testplan_items seq fails generate");
++    ASSERT(strstr(failure.detail,
++                  "items[1].seq must be strictly increasing") != NULL,
++           "failure detail preserves conversion error");
++
++    char path[1024];
++    snprintf(path, sizeof(path),
++             "%s/%s/production/testplans/p001/groups/tpg001/staging/candidate.tplx",
++             g_dir, RUN_ID_TESTPLAN_ITEMS_BAD_SEQ);
++    ASSERT(file_exists(path) == 0,
++           "conversion failure does not produce DCOP-rendered candidate tplx");
++
++    free(bad_raw);
++    prod_profile_result_destroy(&result);
++    prod_profile_input_owner_destroy(&owner);
++    return 0;
++}
++
+ static int test_generate_reuses_identical_wafer_testplans(void) {
+     ASSERT(install_two_wafer_fixture(RUN_ID_GROUP) == 0,
+            "two-wafer fixture install");
+@@ -2414,6 +2567,8 @@ int main(void) {
+     int rc = 0;
+     if (test_generate_preview_only())              rc = 1;
+     if (test_generate_writes_artifacts_with_run_id()) rc = 1;
++    if (test_generate_with_testplan_items_bundle()) rc = 1;
++    if (test_generate_testplan_items_bad_seq_does_not_fall_back()) rc = 1;
+     if (test_generate_zero_profile_still_writes_group_manifest()) rc = 1;
+     if (test_generate_reuses_identical_wafer_testplans()) rc = 1;
+     if (test_generate_does_not_reuse_different_wafer_recipes()) rc = 1;
+diff --git a/tests/functional/test_production_run_orchestrator.c b/tests/functional/test_production_run_orchestrator.c
+index 92d214dc..1066d39a 100644
+--- a/tests/functional/test_production_run_orchestrator.c
++++ b/tests/functional/test_production_run_orchestrator.c
+@@ -374,6 +374,15 @@ static const char *P9000_REGISTRY_REF_PAYLOAD =
+     "\"sha256\":\"" P9000_ALGORITHM_SHA "\""
+     "}";
+ 
++static const char *TESTPLAN_ITEMS_REF_PAYLOAD =
++    ",\"testplan_items_ref\":{"
++    "\"snapshot_token\":\"x\","
++    "\"uri\":\"http://127.0.0.1:1/api/v1/synapse/artifacts/testplan-items/"
++    "0000000000000000000000000000000000000000000000000000000000000000\","
++    "\"encoding\":\"identity\","
++    "\"sha256\":"
++    "\"0000000000000000000000000000000000000000000000000000000000000000\"}";
++
+ static const char *P9000_INLINE_REGISTRY_PAYLOAD =
+     ",\"condition_catalog\":"
+     "{\"schema\":\"cortex.p9000.condition_catalog.bundle.v2\","
+@@ -2355,6 +2364,87 @@ static int test_profile_input_load_absent_is_named(void) {
+         ERR_NOT_FOUND, "file absent", 404);
+ }
+ 
++/* A testplan_items ref is part of the profile input, not an optional
++ * enrichment. If its bundle cannot be fetched, fail the stage instead of
++ * falling through to profile generation with the DCOP-only input. */
++static int test_testplan_items_fetch_failure_fails_stage(void) {
++    setup_dir("testplan-items-fetch-fail");
++
++    char ldp_path[256], query_path[256], partid_cfg_path[256];
++    char dcop_root[256], design_raw[256];
++    if (build_verify_fixtures(ldp_path,        sizeof(ldp_path),
++                              query_path,      sizeof(query_path),
++                              partid_cfg_path, sizeof(partid_cfg_path),
++                              dcop_root,       sizeof(dcop_root),
++                              design_raw,      sizeof(design_raw)) != 0) {
++        teardown_dir();
++        ASSERT(0, "fixture setup failed");
++    }
++
++    prod_ctx_t ctx;
++    if (setup_ctx(&ctx) != 0) { teardown_dir(); ASSERT(0, "ctx init"); }
++    snprintf(ctx.synapse_url, sizeof(ctx.synapse_url),
++             "%s", "http://127.0.0.1:1/api/v1/synapse/production_query");
++
++    char run_id[PROD_RUN_ID_MAX];
++    ASSERT_OK(prod_run_id_generate(&ctx, "LOT_T", "STEP_T",
++                                    run_id, sizeof(run_id)),
++              "run_id generation");
++    ASSERT(seed_initial_run(&ctx, run_id, "LOT_T", "STEP_T",
++                            "verify") == 0,
++           "seed run.json status=created");
++
++    prod_run_execute_input_t in;
++    memset(&in, 0, sizeof(in));
++    snprintf(in.mode,    sizeof(in.mode),    "%s", "verify");
++    snprintf(in.run_id,  sizeof(in.run_id),  "%s", run_id);
++    snprintf(in.lot_id,  sizeof(in.lot_id),  "%s", "LOT_T");
++    snprintf(in.stepid,  sizeof(in.stepid),  "%s", "STEP_T");
++    snprintf(in.partid,  sizeof(in.partid),  "%s", "PARTID-S");
++    snprintf(in.ldp_path, sizeof(in.ldp_path), "%s", ldp_path);
++    snprintf(in.query_fixture_path, sizeof(in.query_fixture_path),
++             "%s", query_path);
++    snprintf(in.design_raw_path, sizeof(in.design_raw_path),
++             "%s", design_raw);
++
++    ASSERT_OK(prod_run_execute(&ctx, &in),
++              "baseline verify run reaches success terminal");
++
++    prod_query_run_result_t qr;
++    memset(&qr, 0, sizeof(qr));
++    ASSERT_OK(prod_query_run_from_fixture(&ctx, run_id, "LOT_T", "STEP_T",
++                                          "PARTID-S", query_path, &qr),
++              "query result rebuilt from the same fixture");
++
++    char *response_with_ref = query_fixture_with_payload(
++        qr.synapse_response_json, TESTPLAN_ITEMS_REF_PAYLOAD);
++    ASSERT(response_with_ref != NULL, "testplan_items ref response built");
++
++    prod_test_info_gen_input_t tin;
++    memset(&tin, 0, sizeof(tin));
++    tin.ctx                   = &ctx;
++    tin.in                    = &in;
++    tin.query_result          = qr.has_result ? &qr.result : NULL;
++    tin.design_raw_json       = qr.design_raw_json;
++    tin.synapse_response_json = response_with_ref;
++
++    prod_test_info_gen_result_t tout;
++    memset(&tout, 0, sizeof(tout));
++    status_t st = prod_test_info_gen_run(&tin, &tout);
++
++    ASSERT(st != OK, "unreachable testplan_items ref fails the stage");
++    ASSERT(tout.stage_status == PROD_STATUS_FAILED,
++           "stage_status=failed");
++    ASSERT(strstr(tout.error_message, "TESTPLAN_ITEMS_FETCH_FAIL") != NULL,
++           "error envelope carries the testplan_items fetch-failure code");
++
++    free(response_with_ref);
++    prod_query_run_result_destroy(&qr);
++    destroy_ctx(&ctx);
++    teardown_dir();
++    return 0;
++}
++
+ /* T7. Worker lifecycle without races:
+  *   - spawn worker A, wait until it has marked finished.
+  *   - spawn worker B → reaper joins+clears A's slot, B starts cleanly.
+@@ -2647,6 +2737,7 @@ int main(void) {
+     fails += test_test_info_gen_stage_record_write_failure();
+     fails += test_profile_input_load_malformed_is_named();
+     fails += test_profile_input_load_absent_is_named();
++    fails += test_testplan_items_fetch_failure_fails_stage();
+     fails += test_worker_spawn_after_shutdown_rejected();
+     fails += test_worker_lifecycle_reap_and_join();
+     fprintf(stderr, "  passed %d/%d\n", tests_pass, tests_run);
